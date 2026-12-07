@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guncraft</title>
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="menu">
+  <canvas id="view"></canvas>
+
+  <div id="hud">
+    <div id="vignette"></div>
+    <div id="markers"></div>
+    <div id="top">
+      <div class="scorebar">
+        <span class="team t0">BLUE <b id="score0">0</b></span>
+        <span class="clock"><span id="timer">20:00</span><small id="limit"></small></span>
+        <span class="team t1"><b id="score1">0</b> RED</span>
+      </div>
+      <div id="objective"></div>
+      <div id="messages"></div>
+    </div>
+    <canvas id="minimap"></canvas>
+    <div id="feed"></div>
+    <div id="crosshair"></div>
+    <div id="hitmarker">✕</div>
+    <div id="prompt"></div>
+    <div id="progress"><div id="progressfill"></div></div>
+    <div id="bottom">
+      <div class="status">
+        <div id="hp"><div id="hpfill"></div><span id="hpnum">100</span></div>
+        <div id="materials"></div>
+      </div>
+      <div id="hotbar"></div>
+    </div>
+    <div id="death"></div>
+    <div id="scores" class="board"></div>
+  </div>
+
+  <div id="menu">
+    <div class="panel">
+      <h1>GUN<span>CRAFT</span></h1>
+      <p class="tag">Scavenge weapon parts. Take the Golden Cube. Blow up their base.</p>
+      <div id="result"></div>
+      <div class="options">
+        <label>Your 4 teammates
+          <select id="opt-ally">
+            <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
+            <option value="expert">Expert</option><option value="mixed">Mixed</option>
+          </select>
+        </label>
+        <label>Their 5 players
+          <select id="opt-enemy">
+            <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
+            <option value="expert">Expert</option><option value="mixed">Mixed</option>
+          </select>
+        </label>
+        <label>Detonations to win
+          <select id="opt-limit"><option>1</option><option>3</option><option>5</option></select>
+        </label>
+        <label>Mouse sensitivity
+          <input id="opt-sens" type="range" min="0.3" max="2.5" step="0.1">
+        </label>
+      </div>
+      <div class="buttons">
+        <button id="resume">Resume</button>
+        <button id="start">Start match</button>
+      </div>
+      <div class="help">
+        <div>
+          <h3>Controls</h3>
+          <p><kbd>WASD</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> sprint</p>
+          <p><kbd>Left click</kbd> attack / dig · <kbd>Right click</kbd> place block</p>
+          <p><kbd>1</kbd>–<kbd>9</kbd> or wheel: weapons · <kbd>Q</kbd> block type</p>
+          <p><kbd>E</kbd> plant / defuse · <kbd>G</kbd> drop cube</p>
+          <p><kbd>Tab</kbd> scores · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</p>
+        </div>
+        <div>
+          <h3>Rules</h3>
+          <p>You always spawn with just a pickaxe.</p>
+          <p>Weapons are built from 2, 3 or 4 parts. More parts, more power.</p>
+          <p>War Hammer, Power Drill and rockets destroy terrain.</p>
+          <p>On death, your 3 most valuable items drop. The rest is destroyed.</p>
+          <p>Carry the cube to the enemy target, plant it and defend the fuse.</p>
+          <p>20 minutes. A tie goes to sudden death.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="js/sim/config.js"></script>
+  <script src="js/sim/world.js"></script>
+  <script src="js/sim/nav.js"></script>
+  <script src="js/sim/game.js"></script>
+  <script src="js/sim/bot.js"></script>
+  <script src="js/client/models.js"></script>
+  <script src="js/client/render.js"></script>
+  <script src="js/client/audio.js"></script>
+  <script src="js/client/footsteps.js"></script>
+  <script src="js/client/hud.js"></script>
+  <script src="js/client/main.js"></script>
+</body>
+</html>

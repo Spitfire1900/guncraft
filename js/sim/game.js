@@ -1,0 +1,748 @@
+// Match state: actors, physics, combat, parts/inventory and the sabotage objective.
+(function (GC) {
+  'use strict';
+  const { W, L, B, WEAPONS, RULES, clamp } = GC;
+
+  const HALF = 0.3, HEIGHT = 1.8, EYE = 1.62, GRAVITY = 28, JUMP = 8.7;
+  const REACH = 5;
+  GC.ACTOR = { HALF, HEIGHT, EYE };
+
+  const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  GC.dist3 = dist3;
+
+  GC.lookDir = (yaw, pitch) => ({
+    x: -Math.sin(yaw) * Math.cos(pitch),
+    y: Math.sin(pitch),
+    z: -Math.cos(yaw) * Math.cos(pitch),
+  });
+
+  function rayBox(o, d, min, max, maxT) {
+    let t0 = 0, t1 = maxT;
+    for (const k of ['x', 'y', 'z']) {
+      if (Math.abs(d[k]) < 1e-9) {
+        if (o[k] < min[k] || o[k] > max[k]) return null;
+        continue;
+      }
+      let a = (min[k] - o[k]) / d[k], b = (max[k] - o[k]) / d[k];
+      if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a);
+      t1 = Math.min(t1, b);
+      if (t0 > t1) return null;
+    }
+    return t0;
+  }
+
+  class Actor {
+    constructor(id, name, team, isPlayer, difficulty) {
+      Object.assign(this, { id, name, team, isPlayer, difficulty });
+      this.pos = { x: 0, y: 0, z: 0 };
+      this.vel = { x: 0, y: 0, z: 0 };
+      this.kills = 0; this.deaths = 0; this.plants = 0; this.defuses = 0;
+      this.material = 'dirt';
+      this.reset();
+    }
+    reset() {
+      this.hp = 100;
+      this.alive = true;
+      this.yaw = this.team === 0 ? Math.PI : 0;
+      this.pitch = 0;
+      this.vel.x = this.vel.y = this.vel.z = 0;
+      this.onGround = false;
+      // Everyone always spawns with just a pickaxe.
+      this.parts = new Set();
+      this.ammo = {};
+      this.blocks = { dirt: 0, stone: 0, planks: 0 };
+      this.weapon = 'pickaxe';
+      this.cooldown = 0;
+      this.placeCooldown = 0;
+      this.respawnT = 0;
+      this.protectT = RULES.spawnProtect;
+      this.sinceHurt = 99;
+      this.mining = null;
+      this.channel = null;
+      this.lastDrop = null;
+      this.input = { forward: 0, strafe: 0, jump: false, sprint: false, attack: false, place: false, interact: false, mineCell: null };
+    }
+    eye() { return { x: this.pos.x, y: this.pos.y + EYE, z: this.pos.z }; }
+    center() { return { x: this.pos.x, y: this.pos.y + 0.9, z: this.pos.z }; }
+    has(weapon) { return WEAPONS[weapon].parts.every((_, i) => this.parts.has(weapon + ':' + i)); }
+    partCount(weapon) { return WEAPONS[weapon].parts.reduce((n, _, i) => n + (this.parts.has(weapon + ':' + i) ? 1 : 0), 0); }
+    weapons() { return GC.WEAPON_ORDER.filter((w) => this.has(w)); }
+    blockCount() { return this.blocks.dirt + this.blocks.stone + this.blocks.planks; }
+    /** Parts required by the best assembled weapon. */
+    tier() { return this.weapons().reduce((t, w) => Math.max(t, WEAPONS[w].parts.length), 0); }
+  }
+
+  class Game {
+    constructor(opts = {}) {
+      this.opts = Object.assign({
+        seed: 1234, allyDiff: 'medium', enemyDiff: 'medium', scoreLimit: RULES.scoreLimit,
+        duration: RULES.duration, humanPlayer: true,
+      }, opts);
+      this.rand = GC.rng(this.opts.seed * 7 + 3);
+      this.world = new GC.World(this.opts.seed);
+      this.events = [];
+      this.actors = [];
+      this.brains = [];
+      this.projectiles = [];
+      this.pickups = [];
+      this.nextId = 1;
+      this.time = this.opts.duration;
+      this.elapsed = 0;
+      this.overtime = false;
+      this.over = false;
+      this.winner = null;
+      this.score = [0, 0];
+      this.cube = { state: 'home', pos: { ...this.world.cubeHome }, carrier: null, team: null, fuse: 0, timer: 0 };
+      this.spawners = this.world.spawnerSpots.map((s) => ({ ...s, pickup: null, wait: 0 }));
+      for (const s of this.spawners) this.fillSpawner(s);
+
+      const levels = Object.keys(GC.DIFFICULTY);
+      const pick = (d) => (d === 'mixed' ? levels[Math.floor(this.rand() * levels.length)] : d);
+      for (let team = 0; team < 2; team++) {
+        let bot = 0;
+        for (let i = 0; i < 5; i++) {
+          const isPlayer = team === 0 && i === 0 && this.opts.humanPlayer;
+          const diff = isPlayer ? null : pick(team === 0 ? this.opts.allyDiff : this.opts.enemyDiff);
+          const name = isPlayer ? 'You' : (GC.BOT_NAMES[team][bot++] || 'Rook');
+          const a = new Actor(this.nextId++, name, team, isPlayer, diff);
+          this.actors.push(a);
+          this.spawn(a, i);
+          if (!isPlayer) this.brains.push(new GC.Bot(this, a, i));
+        }
+      }
+      this.player = this.opts.humanPlayer ? this.actors[0] : null;
+    }
+
+    emit(type, data = {}) {
+      this.events.push({ type, ...data });
+      if (this.events.length > 400) this.events.shift();
+    }
+    say(text, team = null) { this.emit('message', { text, team }); }
+
+    spawn(a, slot) {
+      const spawns = this.world.bases[a.team].spawns;
+      const s = spawns[slot !== undefined ? slot % spawns.length : Math.floor(this.rand() * spawns.length)];
+      a.reset();
+      Object.assign(a.pos, s);
+      this.emit('spawn', { actor: a });
+    }
+
+    // ---------------------------------------------------------------- parts
+
+    fillSpawner(s) {
+      const kinds = [];
+      for (const w of GC.WEAPON_ORDER) {
+        if (WEAPONS[w].parts.length !== s.tier) continue;
+        WEAPONS[w].parts.forEach((_, i) => kinds.push({ weapon: w, index: i }));
+      }
+      // Favour whichever part is currently rarest so recipes stay completable.
+      const count = (k) => this.pickups.filter((p) => p.type === 'part' && p.weapon === k.weapon && p.index === k.index).length;
+      const scored = kinds.map((k) => ({ k, v: count(k) + this.rand() * 0.9 })).sort((a, b) => a.v - b.v);
+      const k = scored[0].k;
+      s.pickup = this.addPickup({ type: 'part', weapon: k.weapon, index: k.index, pos: { x: s.x, y: s.y, z: s.z }, spawner: s });
+    }
+
+    addPickup(p) {
+      p.id = this.nextId++;
+      p.ttl = p.spawner ? Infinity : RULES.dropTtl;
+      p.vy = p.spawner ? 0 : 4;
+      p.delay = p.spawner ? 0 : 0.8;
+      this.pickups.push(p);
+      return p;
+    }
+
+    /** Nearest living actor within a horizontal radius that passes the filter. */
+    closest(pos, radius, ok) {
+      let best = null, bestD = radius;
+      for (const a of this.actors) {
+        const d = Math.hypot(a.pos.x - pos.x, a.pos.z - pos.z);
+        if (a.alive && d <= bestD && ok(a)) { best = a; bestD = d; }
+      }
+      return best;
+    }
+
+    wants(a, p) {
+      if (p.type === 'blocks') return GC.MATERIALS.some((m) => p.blocks[m] > 0 && a.blocks[m] < GC.MAX_STACK);
+      if (!a.parts.has(p.weapon + ':' + p.index)) return true;
+      const w = WEAPONS[p.weapon];
+      return w.ammo !== undefined && a.has(p.weapon) && a.ammo[p.weapon] < w.ammo;
+    }
+
+    collect(a, p) {
+      if (p.type === 'blocks') {
+        for (const m of GC.MATERIALS) a.blocks[m] = Math.min(GC.MAX_STACK, a.blocks[m] + (p.blocks[m] || 0));
+        this.emit('pickup', { actor: a, item: p });
+        return;
+      }
+      const w = WEAPONS[p.weapon];
+      const key = p.weapon + ':' + p.index;
+      if (!a.parts.has(key)) {
+        a.parts.add(key);
+        this.emit('pickup', { actor: a, item: p });
+        if (a.has(p.weapon)) {
+          if (w.ammo !== undefined) a.ammo[p.weapon] = w.ammo;
+          this.emit('assemble', { actor: a, weapon: p.weapon });
+          if (a.weapon === 'pickaxe' && a.isPlayer) a.weapon = p.weapon;
+        }
+      } else {
+        a.ammo[p.weapon] = Math.min(w.ammo, a.ammo[p.weapon] + Math.ceil(w.ammo / 2));
+        this.emit('pickup', { actor: a, item: p, ammo: true });
+      }
+    }
+
+    updatePickups(dt) {
+      for (const s of this.spawners) {
+        if (!s.pickup && (s.wait -= dt) <= 0) this.fillSpawner(s);
+      }
+      for (let i = this.pickups.length - 1; i >= 0; i--) {
+        const p = this.pickups[i];
+        p.ttl -= dt;
+        p.delay -= dt;
+        // Fall until resting on something.
+        const x = Math.floor(p.pos.x), z = Math.floor(p.pos.z);
+        if (p.vy > 0 || !this.world.solid(x, Math.floor(p.pos.y - 0.05), z)) {
+          p.vy = Math.max(-18, p.vy - GRAVITY * 0.6 * dt);
+          const ny = p.pos.y + p.vy * dt;
+          if (this.world.solid(x, Math.floor(ny), z)) {
+            if (p.vy < 0) p.pos.y = Math.floor(ny) + 1;
+            p.vy = 0;
+          } else p.pos.y = ny;
+        }
+        let taken = false;
+        if (p.delay <= 0) {
+          const a = this.closest(p.pos, 1.15, (c) =>
+            p.pos.y >= c.pos.y - 1 && p.pos.y <= c.pos.y + 1.9 && this.wants(c, p));
+          if (a) { this.collect(a, p); taken = true; }
+        }
+        if (taken || p.ttl <= 0) {
+          this.pickups.splice(i, 1);
+          if (p.spawner) { p.spawner.pickup = null; p.spawner.wait = RULES.partRespawn; }
+        }
+      }
+    }
+
+    /**
+     * The most valuable items hit the ground and the rest is destroyed. Parts of higher-tier
+     * weapons are worth most, then parts of finished weapons; block stacks come last.
+     */
+    dropInventory(a) {
+      const items = [...a.parts].map((key) => {
+        const [weapon, index] = key.split(':');
+        const value = WEAPONS[weapon].parts.length * 100 + (a.has(weapon) ? 50 : 0) + a.partCount(weapon) * 10 +
+          GC.WEAPON_ORDER.indexOf(weapon);
+        return { weapon, index: +index, value };
+      });
+      for (const m of GC.MATERIALS) if (a.blocks[m]) items.push({ material: m, count: a.blocks[m], value: a.blocks[m] / 100 });
+      items.sort((p, q) => q.value - p.value);
+
+      const scatter = () => {
+        const x = a.pos.x + (this.rand() - 0.5) * 2, z = a.pos.z + (this.rand() - 0.5) * 2;
+        const y = a.pos.y + 0.5;
+        return this.world.solid(Math.floor(x), Math.floor(y), Math.floor(z)) ? { x: a.pos.x, y, z: a.pos.z } : { x, y, z };
+      };
+      const dropped = items.slice(0, RULES.deathDrops);
+      for (const it of dropped) {
+        if (it.weapon) this.addPickup({ type: 'part', weapon: it.weapon, index: it.index, pos: scatter() });
+        else this.addPickup({ type: 'blocks', blocks: { dirt: 0, stone: 0, planks: 0, [it.material]: it.count }, pos: scatter() });
+      }
+      return { dropped, destroyed: items.length - dropped.length };
+    }
+
+    // ---------------------------------------------------------------- combat
+
+    damage(victim, amount, attacker, cause) {
+      if (!victim.alive || this.over || victim.protectT > 0) return false;
+      if (attacker && attacker !== victim && attacker.team === victim.team) return false;
+      // The Golden Cube shields whoever carries it.
+      if (this.cube.carrier === victim && cause !== 'cube') amount *= RULES.carrierArmor;
+      victim.hp -= amount;
+      victim.sinceHurt = 0;
+      this.emit('hurt', { victim, attacker, amount, cause });
+      if (attacker && attacker !== victim) {
+        const brain = this.brains.find((b) => b.a === victim);
+        if (brain) brain.onHurt(attacker);
+      }
+      if (victim.hp <= 0) this.kill(victim, attacker, cause);
+      return true;
+    }
+
+    kill(victim, attacker, cause) {
+      victim.alive = false;
+      victim.hp = 0;
+      victim.deaths++;
+      const underSiege = this.cube.state === 'planted' && this.cube.team !== victim.team;
+      victim.respawnT = underSiege ? RULES.plantedRespawn : RULES.respawn;
+      victim.mining = victim.channel = null;
+      if (attacker && attacker !== victim) attacker.kills++;
+      if (this.cube.carrier === victim) this.dropCube();
+      victim.lastDrop = this.dropInventory(victim);
+      this.emit('death', { victim, attacker, cause });
+    }
+
+    /** Nearest enemy actor hit by a ray. */
+    rayActors(origin, dir, maxDist, shooter) {
+      let best = null;
+      for (const a of this.actors) {
+        if (a === shooter || !a.alive || a.team === shooter.team) continue;
+        const t = rayBox(origin, dir,
+          { x: a.pos.x - HALF - 0.08, y: a.pos.y, z: a.pos.z - HALF - 0.08 },
+          { x: a.pos.x + HALF + 0.08, y: a.pos.y + HEIGHT + 0.05, z: a.pos.z + HALF + 0.08 }, maxDist);
+        if (t !== null && (!best || t < best.dist)) best = { actor: a, dist: t };
+      }
+      return best;
+    }
+
+    fire(a, w, id) {
+      a.ammo[id]--;
+      const eye = a.eye();
+      const f = GC.lookDir(a.yaw, a.pitch);
+      for (let i = 0; i < w.count; i++) {
+        const r = () => (this.rand() - 0.5) * 2 * w.spread;
+        const d = { x: f.x + r(), y: f.y + r(), z: f.z + r() };
+        const n = Math.hypot(d.x, d.y, d.z);
+        this.projectiles.push({
+          id: this.nextId++, type: id, owner: a, life: w.life,
+          pos: { x: eye.x, y: eye.y - 0.08, z: eye.z },
+          vel: { x: (d.x / n) * w.speed, y: (d.y / n) * w.speed, z: (d.z / n) * w.speed },
+        });
+      }
+      this.emit('shoot', { actor: a, weapon: id });
+    }
+
+    updateProjectiles(dt) {
+      for (let i = this.projectiles.length - 1; i >= 0; i--) {
+        const p = this.projectiles[i];
+        const w = WEAPONS[p.type];
+        p.life -= dt;
+        p.vel.y -= w.gravity * dt;
+        const speed = Math.hypot(p.vel.x, p.vel.y, p.vel.z);
+        const d = { x: p.vel.x / speed, y: p.vel.y / speed, z: p.vel.z / speed };
+        const step = speed * dt;
+        const wall = this.world.raycast(p.pos.x, p.pos.y, p.pos.z, d.x, d.y, d.z, step);
+        const hit = this.rayActors(p.pos, d, wall ? wall.dist : step, p.owner);
+        const t = hit ? hit.dist : wall ? wall.dist : step;
+        const start = { ...p.pos };
+        p.pos.x += d.x * t; p.pos.y += d.y * t; p.pos.z += d.z * t;
+        if (p.type === 'rail') this.emit('trail', { from: start, to: { ...p.pos } });
+        if (hit || wall || p.life <= 0) {
+          if (w.splash) {
+            const at = { x: p.pos.x - d.x * 0.2, y: p.pos.y - d.y * 0.2, z: p.pos.z - d.z * 0.2 };
+            this.explode(at, w.splash, w.blast, w.dmg, p.owner, p.type);
+          } else if (hit) {
+            const head = p.pos.y > hit.actor.pos.y + 1.4;
+            this.damage(hit.actor, w.dmg * (head ? w.head : 1), p.owner, p.type);
+          } else if (wall) this.emit('impact', { pos: { ...p.pos }, block: wall.id, weapon: p.type, by: p.owner.id });
+          this.projectiles.splice(i, 1);
+        }
+      }
+    }
+
+    explode(at, splash, blast, dmg, owner, cause) {
+      this.emit('explosion', { pos: at, radius: splash });
+      for (const a of this.actors) {
+        if (!a.alive) continue;
+        const c = a.center();
+        const d = dist3(at, c);
+        if (d > splash) continue;
+        // Walls soak most of a blast.
+        const cover = this.world.lineOfSight(at, c) || this.world.lineOfSight(at, a.eye()) ? 1 : 0.3;
+        const amount = dmg * clamp(1.15 - d / splash, 0, 1) * cover * (owner && a === owner ? 0.4 : 1);
+        if (amount > 1) {
+          const k = 7 / Math.max(d, 1);
+          if (this.damage(a, amount, owner, cause) && a.alive) {
+            a.vel.x += (c.x - at.x) * k; a.vel.z += (c.z - at.z) * k; a.vel.y += 4;
+          }
+        }
+      }
+      const r = Math.ceil(blast);
+      for (let x = Math.floor(at.x) - r; x <= Math.floor(at.x) + r; x++)
+        for (let y = Math.floor(at.y) - r; y <= Math.floor(at.y) + r; y++)
+          for (let z = Math.floor(at.z) - r; z <= Math.floor(at.z) + r; z++) {
+            if (!this.world.breakable(x, y, z)) continue;
+            if (Math.hypot(x + 0.5 - at.x, y + 0.5 - at.y, z + 0.5 - at.z) <= blast) this.world.set(x, y, z, B.AIR);
+          }
+    }
+
+    // ---------------------------------------------------------------- actions
+
+    breakBlock(a, x, y, z) {
+      const info = GC.BLOCKS[this.world.get(x, y, z)];
+      const id = this.world.get(x, y, z);
+      this.world.set(x, y, z, B.AIR);
+      if (info.drop) a.blocks[info.drop] = Math.min(GC.MAX_STACK, a.blocks[info.drop] + 1);
+      this.emit('break', { x, y, z, block: id, actor: a });
+    }
+
+    /** Destroy every breakable block within a radius. */
+    smash(a, at, radius) {
+      const r = Math.ceil(radius);
+      for (let x = Math.floor(at.x) - r; x <= Math.floor(at.x) + r; x++)
+        for (let y = Math.floor(at.y) - r; y <= Math.floor(at.y) + r; y++)
+          for (let z = Math.floor(at.z) - r; z <= Math.floor(at.z) + r; z++) {
+            if (!this.world.breakable(x, y, z)) continue;
+            if (Math.hypot(x + 0.5 - at.x, y + 0.5 - at.y, z + 0.5 - at.z) <= radius) this.breakBlock(a, x, y, z);
+          }
+      this.emit('smash', { pos: at, by: a.id });
+    }
+
+    /** Break the 3x3 face around a block, facing the way the actor is drilling. */
+    bore(a, x, y, z) {
+      const eye = a.eye();
+      const d = [x + 0.5 - eye.x, y + 0.5 - eye.y, z + 0.5 - eye.z].map(Math.abs);
+      const axis = d.indexOf(Math.max(...d));
+      for (const i of [-1, 0, 1])
+        for (const j of [-1, 0, 1]) {
+          const c = [x, y, z];
+          c[(axis + 1) % 3] += i;
+          c[(axis + 2) % 3] += j;
+          if (this.world.breakable(...c)) this.breakBlock(a, ...c);
+        }
+    }
+
+    canPlace(x, y, z) {
+      if (!this.world.inside(x, y, z) || y > GC.H - 5 || this.world.solid(x, y, z)) return false;
+      if (this.world.isProtected(x, y, z)) return false;
+      return !this.actors.some((a) => a.alive &&
+        a.pos.x + HALF > x && a.pos.x - HALF < x + 1 &&
+        a.pos.y + HEIGHT > y && a.pos.y < y + 1 &&
+        a.pos.z + HALF > z && a.pos.z - HALF < z + 1);
+    }
+
+    placeBlock(a, x, y, z) {
+      if (a.placeCooldown > 0) return false;
+      let m = a.material;
+      if (!a.blocks[m]) m = GC.MATERIALS.find((k) => a.blocks[k] > 0);
+      if (!m || !this.canPlace(x, y, z)) return false;
+      if (dist3(a.eye(), { x: x + 0.5, y: y + 0.5, z: z + 0.5 }) > REACH + 0.5) return false;
+      a.blocks[m]--;
+      a.placeCooldown = 0.2;
+      this.world.set(x, y, z, GC.MATERIAL_BLOCK[m]);
+      this.emit('place', { x, y, z, actor: a });
+      return true;
+    }
+
+    updateActions(a, dt) {
+      const inp = a.input;
+      a.cooldown -= dt;
+      a.placeCooldown -= dt;
+      if (!a.has(a.weapon)) a.weapon = 'pickaxe';
+      const w = WEAPONS[a.weapon];
+      let mineTarget = null;
+
+      if (inp.mineCell) {
+        const [x, y, z] = inp.mineCell;
+        if (this.world.breakable(x, y, z) && dist3(a.eye(), { x: x + 0.5, y: y + 0.5, z: z + 0.5 }) <= REACH + 0.5) {
+          mineTarget = { x, y, z };
+        }
+      }
+
+      if (inp.attack) {
+        a.protectT = 0;
+        if (w.kind === 'ranged') {
+          if (a.cooldown <= 0 && a.ammo[a.weapon] > 0) {
+            const mult = a.difficulty ? GC.DIFFICULTY[a.difficulty].fireDelay : 1;
+            a.cooldown = w.cooldown * mult;
+            this.fire(a, w, a.weapon);
+          } else if (a.cooldown <= 0) {
+            a.cooldown = 0.5;
+            this.emit('empty', { actor: a });
+          }
+        } else {
+          const eye = a.eye(), dir = GC.lookDir(a.yaw, a.pitch);
+          const wall = this.world.raycast(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, REACH);
+          const hit = this.rayActors(eye, dir, Math.min(w.range, wall ? wall.dist : w.range), a);
+          if (hit) {
+            if (a.cooldown <= 0) {
+              const mult = a.difficulty ? GC.DIFFICULTY[a.difficulty].fireDelay : 1;
+              a.cooldown = w.cooldown * mult;
+              this.emit('swing', { actor: a, weapon: a.weapon });
+              if (this.damage(hit.actor, w.dmg, a, a.weapon) && hit.actor.alive) {
+                hit.actor.vel.x += dir.x * 6; hit.actor.vel.z += dir.z * 6; hit.actor.vel.y += 3;
+              }
+            }
+          } else if (!inp.mineCell) {
+            if (!w.smash && wall && GC.BLOCKS[wall.id].hardness < Infinity) mineTarget = { x: wall.x, y: wall.y, z: wall.z };
+            else if (a.cooldown <= 0 && !(w.smash && wall && GC.BLOCKS[wall.id].hardness < Infinity)) {
+              a.cooldown = w.cooldown;
+              this.emit('swing', { actor: a, weapon: a.weapon });
+            }
+          }
+        }
+      }
+
+      // The hammer doesn't chip away: each swing shatters a whole chunk.
+      if (w.smash && inp.attack && a.cooldown <= 0) {
+        const eye = a.eye(), dir = GC.lookDir(a.yaw, a.pitch);
+        const wall = this.world.raycast(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, w.range + 0.5);
+        const cell = mineTarget || (wall && GC.BLOCKS[wall.id].hardness < Infinity ? wall : null);
+        if (cell) {
+          a.cooldown = w.cooldown;
+          this.emit('swing', { actor: a, weapon: a.weapon });
+          this.smash(a, { x: cell.x + 0.5, y: cell.y + 0.5, z: cell.z + 0.5 }, w.smash);
+        }
+      }
+      if (w.smash) mineTarget = null;
+
+      if (mineTarget) {
+        const m = a.mining;
+        if (!m || m.x !== mineTarget.x || m.y !== mineTarget.y || m.z !== mineTarget.z) {
+          a.mining = { ...mineTarget, progress: 0, tick: 0 };
+        }
+        const cur = a.mining;
+        const speed = a.difficulty ? GC.DIFFICULTY[a.difficulty].digSpeed : 1;
+        cur.progress += (dt * speed * (w.digRate || 1)) / GC.BLOCKS[this.world.get(cur.x, cur.y, cur.z)].hardness;
+        if ((cur.tick -= dt) <= 0) { cur.tick = 0.25; this.emit('dig', { actor: a, x: cur.x, y: cur.y, z: cur.z }); }
+        if (cur.progress >= 1) {
+          if (w.bore) this.bore(a, cur.x, cur.y, cur.z);
+          else this.breakBlock(a, cur.x, cur.y, cur.z);
+          a.mining = null;
+        }
+      } else a.mining = null;
+
+      if (inp.place && a.placeCooldown <= 0) {
+        const eye = a.eye(), dir = GC.lookDir(a.yaw, a.pitch);
+        const hit = this.world.raycast(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, REACH);
+        if (hit && (hit.nx || hit.ny || hit.nz)) this.placeBlock(a, hit.x + hit.nx, hit.y + hit.ny, hit.z + hit.nz);
+      }
+    }
+
+    // ---------------------------------------------------------------- physics
+
+    collides(x, y, z) {
+      const x0 = Math.floor(x - HALF), x1 = Math.floor(x + HALF - 1e-6);
+      const y0 = Math.floor(y), y1 = Math.floor(y + HEIGHT - 1e-6);
+      const z0 = Math.floor(z - HALF), z1 = Math.floor(z + HALF - 1e-6);
+      for (let i = x0; i <= x1; i++)
+        for (let j = y0; j <= y1; j++)
+          for (let k = z0; k <= z1; k++) if (this.world.solid(i, j, k)) return true;
+      return false;
+    }
+
+    move(a, dt) {
+      const inp = a.input;
+      const carrying = this.cube.carrier === a;
+      let speed = inp.sprint && !carrying && inp.forward > 0 ? 6.6 : 4.8;
+      if (carrying) speed = inp.sprint && inp.forward > 0 ? 5.6 : 4.8;
+      if (a.channel) speed = 0;
+      const len = Math.max(1, Math.hypot(inp.forward, inp.strafe));
+      const f = inp.forward / len, s = inp.strafe / len;
+      const sin = Math.sin(a.yaw), cos = Math.cos(a.yaw);
+      const tx = (-sin * f + cos * s) * speed;
+      const tz = (-cos * f - sin * s) * speed;
+      const k = Math.min(1, dt * (a.onGround ? 14 : 5));
+      a.vel.x += (tx - a.vel.x) * k;
+      a.vel.z += (tz - a.vel.z) * k;
+      if (inp.jump && a.onGround && !a.channel) { a.vel.y = JUMP; a.onGround = false; }
+      a.vel.y = Math.max(-40, a.vel.y - GRAVITY * dt);
+
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(a.vel.x), Math.abs(a.vel.y), Math.abs(a.vel.z)) * dt / 0.3));
+      const h = dt / steps;
+      const p = a.pos;
+      a.onGround = false;
+      for (let i = 0; i < steps; i++) {
+        const nx = p.x + a.vel.x * h;
+        if (this.collides(nx, p.y, p.z)) {
+          p.x = a.vel.x > 0 ? Math.floor(nx + HALF) - HALF - 1e-4 : Math.floor(nx - HALF) + 1 + HALF + 1e-4;
+          a.vel.x = 0;
+        } else p.x = nx;
+        const nz = p.z + a.vel.z * h;
+        if (this.collides(p.x, p.y, nz)) {
+          p.z = a.vel.z > 0 ? Math.floor(nz + HALF) - HALF - 1e-4 : Math.floor(nz - HALF) + 1 + HALF + 1e-4;
+          a.vel.z = 0;
+        } else p.z = nz;
+        const ny = p.y + a.vel.y * h;
+        if (this.collides(p.x, ny, p.z)) {
+          if (a.vel.y < 0) {
+            p.y = Math.floor(ny) + 1;
+            a.onGround = true;
+            if (a.vel.y < -16) this.damage(a, (-a.vel.y - 16) * 6, null, 'fall');
+          } else p.y = Math.floor(ny + HEIGHT) - HEIGHT - 1e-4;
+          a.vel.y = 0;
+        } else p.y = ny;
+      }
+      p.x = clamp(p.x, HALF, W - HALF);
+      p.z = clamp(p.z, HALF, L - HALF);
+    }
+
+    // ---------------------------------------------------------------- objective
+
+    dropCube() {
+      const c = this.cube, a = c.carrier;
+      if (!a) return;
+      c.carrier = null;
+      c.state = 'dropped';
+      c.timer = RULES.cubeReturn;
+      c.noPickup = { actor: a, t: 1.5 };
+      c.pos = { x: a.pos.x, y: a.pos.y, z: a.pos.z };
+      this.say(`${a.name} dropped the Golden Cube`);
+      this.emit('cube', { what: 'drop' });
+    }
+
+    resetCube() {
+      const home = this.world.cubeHome;
+      Object.assign(this.cube, { state: 'home', carrier: null, team: null, noPickup: null, pos: { ...home } });
+      this.say('The Golden Cube is back at the centre');
+      this.emit('cube', { what: 'reset' });
+    }
+
+    /** The pad a team has to deliver the cube to. */
+    targetPad(team) { return this.world.bases[1 - team].pad; }
+
+    onPad(a) {
+      const pad = this.targetPad(a.team);
+      return Math.abs(a.pos.x - pad.x) <= 2.5 && Math.abs(a.pos.z - pad.z) <= 2.5 && Math.abs(a.pos.y - pad.y) < 1.5;
+    }
+
+    canDefuse(a) {
+      const c = this.cube;
+      return a.alive && c.state === 'planted' && c.team !== a.team && dist3(a.pos, c.pos) < 2.6;
+    }
+
+    updateChannel(a, dt) {
+      const c = this.cube;
+      let type = null;
+      if (a.input.interact && a.alive && a.onGround) {
+        if (c.carrier === a && this.onPad(a)) type = 'plant';
+        else if (this.canDefuse(a)) type = 'defuse';
+      }
+      if (!type) { a.channel = null; return; }
+      if (!a.channel || a.channel.type !== type) {
+        a.channel = { type, progress: 0 };
+        if (type === 'defuse') this.say(`${a.name} is defusing!`);
+      }
+      a.channel.progress += dt / (type === 'plant' ? RULES.plantTime : RULES.defuseTime);
+      if (a.channel.progress < 1) return;
+      a.channel = null;
+      if (type === 'plant') {
+        c.state = 'planted';
+        c.team = a.team;
+        c.carrier = null;
+        c.fuse = RULES.fuse;
+        c.pos = { ...this.targetPad(a.team) };
+        a.plants++;
+        this.say(`${GC.TEAM_NAMES[a.team]} planted the cube!`, a.team);
+        this.emit('cube', { what: 'plant', team: a.team });
+      } else {
+        c.state = 'dropped';
+        c.team = null;
+        c.timer = RULES.cubeReturn;
+        c.noPickup = { actor: a, t: 1.5 };
+        a.defuses++;
+        this.say(`${a.name} defused the cube!`, a.team);
+        this.emit('cube', { what: 'defuse', team: a.team });
+      }
+    }
+
+    updateCube(dt) {
+      const c = this.cube;
+      if (c.noPickup && (c.noPickup.t -= dt) <= 0) c.noPickup = null;
+      if (c.state === 'carried') {
+        c.pos = { ...c.carrier.pos };
+      } else if (c.state === 'planted') {
+        c.fuse -= dt;
+        if (c.fuse <= 0) this.detonate();
+      } else if (c.state === 'exploded') {
+        if ((c.timer -= dt) <= 0) this.resetCube();
+      } else {
+        if (c.state === 'dropped') {
+          const x = Math.floor(c.pos.x), z = Math.floor(c.pos.z);
+          if (!this.world.solid(x, Math.floor(c.pos.y - 0.05), z)) c.pos.y = Math.max(1, c.pos.y - 10 * dt);
+          else c.pos.y = Math.floor(c.pos.y - 0.05) + 1;
+          if ((c.timer -= dt) <= 0) { this.resetCube(); return; }
+        }
+        const a = this.closest(c.pos, 1.3, (p) =>
+          Math.abs(p.pos.y - c.pos.y) <= 2 && !(c.noPickup && c.noPickup.actor === p));
+        if (a) {
+          c.state = 'carried';
+          c.carrier = a;
+          a.protectT = 0;
+          this.say(`${a.name} has the Golden Cube`, a.team);
+          this.emit('cube', { what: 'take', team: a.team });
+        }
+      }
+    }
+
+    detonate() {
+      const c = this.cube, team = c.team;
+      c.state = 'exploded';
+      c.timer = RULES.cubeReset;
+      this.score[team]++;
+      const at = { x: c.pos.x, y: c.pos.y + 1, z: c.pos.z };
+      this.emit('explosion', { pos: at, radius: 12 });
+      for (const a of this.actors) if (a.alive && dist3(a.pos, at) < 9) { a.protectT = 0; this.damage(a, 500, null, 'cube'); }
+      this.say(`${GC.TEAM_NAMES[team]} scores!`, team);
+      this.emit('cube', { what: 'score', team });
+      if (this.overtime || this.score[team] >= this.opts.scoreLimit) this.finish(team);
+    }
+
+    finish(winner) {
+      if (this.over) return;
+      this.over = true;
+      this.winner = winner;
+      this.emit('over', { winner });
+    }
+
+    // ---------------------------------------------------------------- loop
+
+    separate() {
+      for (let i = 0; i < this.actors.length; i++)
+        for (let j = i + 1; j < this.actors.length; j++) {
+          const a = this.actors[i], b = this.actors[j];
+          if (!a.alive || !b.alive || Math.abs(a.pos.y - b.pos.y) > 1.5) continue;
+          const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+          const d = Math.hypot(dx, dz);
+          if (d >= 0.6) continue;
+          const push = (0.6 - d) * 3;
+          const nx = d > 0.001 ? dx / d : 1, nz = d > 0.001 ? dz / d : 0;
+          a.vel.x -= nx * push; a.vel.z -= nz * push;
+          b.vel.x += nx * push; b.vel.z += nz * push;
+        }
+    }
+
+    update(dt) {
+      if (this.over) return;
+      this.elapsed += dt;
+      this.time -= dt;
+      for (const brain of this.brains) brain.update(dt);
+      for (const a of this.actors) {
+        if (!a.alive) {
+          if ((a.respawnT -= dt) <= 0) this.spawn(a);
+          continue;
+        }
+        a.protectT = Math.max(0, a.protectT - dt);
+        a.sinceHurt += dt;
+        if (a.sinceHurt > RULES.regenDelay) a.hp = Math.min(100, a.hp + RULES.regenRate * dt);
+        // Standing at your own base slowly restocks ammo.
+        const pad = this.world.bases[a.team].pad;
+        if (Math.abs(a.pos.x - pad.x) < 12 && Math.abs(a.pos.z - pad.z) < 10) {
+          a.restock = (a.restock || 0) + dt;
+          if (a.restock > 1) {
+            a.restock = 0;
+            for (const id in a.ammo) if (a.has(id)) a.ammo[id] = Math.min(WEAPONS[id].ammo, a.ammo[id] + 1);
+          }
+        }
+        this.updateChannel(a, dt);
+        this.move(a, dt);
+        if (a.alive) this.updateActions(a, dt);
+      }
+      this.separate();
+      this.updateProjectiles(dt);
+      this.updatePickups(dt);
+      this.updateCube(dt);
+
+      // A live plant always plays out before the clock can end the match.
+      if (!this.over && this.time <= 0 && this.cube.state !== 'planted') {
+        if (this.score[0] !== this.score[1]) this.finish(this.score[0] > this.score[1] ? 0 : 1);
+        else if (!this.overtime) {
+          this.overtime = true;
+          this.time = RULES.overtime;
+          this.say('SUDDEN DEATH: next detonation wins');
+        } else this.finish(null);
+      }
+    }
+  }
+
+  GC.Actor = Actor;
+  GC.Game = Game;
+})((globalThis.GC = globalThis.GC || {}));
