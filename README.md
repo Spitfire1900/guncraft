@@ -7,7 +7,9 @@ You and 4 CPU teammates play against 5 CPU opponents (Easy, Medium, Hard, Expert
 
 ## Play
 
-Open `index.html` in a desktop browser. There is no build step or install, and it works offline.
+**[▶ Play Guncraft in your browser](https://spitfire1900.github.io/guncraft/)** (desktop, keyboard and mouse)
+
+Or open `index.html` from a local copy. There is no build step or install, and it works offline.
 `index.html?demo` watches a bot play.
 
 | Input | Action |
