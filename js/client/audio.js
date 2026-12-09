@@ -70,6 +70,7 @@
   const MATERIAL = { // block id -> sound family
     1: 'grass', 2: 'dirt', 3: 'stone', 4: 'wood', 5: 'leaves', 6: 'wood',
     7: 'stone', 8: 'stone', 9: 'stone', 10: 'stone', 11: 'stone', 12: 'stone', 13: 'sand',
+    19: 'wood', 20: 'wood',
   };
 
   // Surface character for digging, breaking and placing blocks, each about equally loud.

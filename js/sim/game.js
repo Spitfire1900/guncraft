@@ -77,10 +77,14 @@
     constructor(opts = {}) {
       this.opts = Object.assign({
         seed: 1234, allyDiff: 'medium', enemyDiff: 'medium', scoreLimit: RULES.scoreLimit,
-        duration: RULES.duration, humanPlayer: true,
+        duration: RULES.duration, humanPlayer: true, mode: 'classic',
       }, opts);
       this.rand = GC.rng(this.opts.seed * 7 + 3);
-      this.world = new GC.World(this.opts.seed);
+      // brick.js is optional: without it every match is classic.
+      const mode = GC.MODES && GC.MODES[this.opts.mode];
+      const features = mode ? mode.features : [];
+      this.brick = features.length ? new GC.Brick(this, features) : null;
+      this.world = new GC.World(this.opts.seed, this.brick || {});
       this.events = [];
       this.actors = [];
       this.brains = [];
@@ -125,6 +129,7 @@
       const s = spawns[slot !== undefined ? slot % spawns.length : Math.floor(this.rand() * spawns.length)];
       a.reset();
       Object.assign(a.pos, s);
+      if (this.brick) this.brick.spawned(a);
       this.emit('spawn', { actor: a });
     }
 
@@ -276,6 +281,7 @@
       victim.mining = victim.channel = null;
       if (attacker && attacker !== victim) attacker.kills++;
       if (this.cube.carrier === victim) this.dropCube();
+      if (this.brick) this.brick.died(victim);
       victim.lastDrop = this.dropInventory(victim);
       this.emit('death', { victim, attacker, cause });
     }
@@ -356,12 +362,17 @@
         }
       }
       const r = Math.ceil(blast);
+      let destroyed = 0;
       for (let x = Math.floor(at.x) - r; x <= Math.floor(at.x) + r; x++)
         for (let y = Math.floor(at.y) - r; y <= Math.floor(at.y) + r; y++)
           for (let z = Math.floor(at.z) - r; z <= Math.floor(at.z) + r; z++) {
             if (!this.world.breakable(x, y, z)) continue;
-            if (Math.hypot(x + 0.5 - at.x, y + 0.5 - at.y, z + 0.5 - at.z) <= blast) this.world.set(x, y, z, B.AIR);
+            if (Math.hypot(x + 0.5 - at.x, y + 0.5 - at.y, z + 0.5 - at.z) > blast) continue;
+            if (this.brick && this.brick.survivesBlast(x, y, z)) continue;
+            this.world.set(x, y, z, B.AIR);
+            destroyed++;
           }
+      if (this.brick) this.brick.blasted(owner, destroyed);
     }
 
     // ---------------------------------------------------------------- actions
@@ -371,6 +382,7 @@
       const id = this.world.get(x, y, z);
       this.world.set(x, y, z, B.AIR);
       if (info.drop) a.blocks[info.drop] = Math.min(GC.MAX_STACK, a.blocks[info.drop] + 1);
+      if (this.brick) this.brick.broke(a, x, y, z, id);
       this.emit('break', { x, y, z, block: id, actor: a });
     }
 
@@ -417,7 +429,8 @@
       if (dist3(a.eye(), { x: x + 0.5, y: y + 0.5, z: z + 0.5 }) > REACH + 0.5) return false;
       a.blocks[m]--;
       a.placeCooldown = 0.2;
-      this.world.set(x, y, z, GC.MATERIAL_BLOCK[m]);
+      this.world.set(x, y, z, this.brick ? this.brick.blockFor(m) : GC.MATERIAL_BLOCK[m]);
+      if (this.brick) this.brick.placed(a, x, y, z);
       this.emit('place', { x, y, z, actor: a });
       return true;
     }
@@ -596,7 +609,8 @@
 
     canDefuse(a) {
       const c = this.cube;
-      return a.alive && c.state === 'planted' && c.team !== a.team && dist3(a.pos, c.pos) < 2.6;
+      return a.alive && c.state === 'planted' && c.team !== a.team && dist3(a.pos, c.pos) < 2.6 &&
+        (!this.brick || this.brick.seesCube(a));
     }
 
     updateChannel(a, dt) {
@@ -623,6 +637,7 @@
         a.plants++;
         this.say(`${GC.TEAM_NAMES[a.team]} planted the cube!`, a.team);
         this.emit('cube', { what: 'plant', team: a.team });
+        if (this.brick) this.brick.planted(a);
       } else {
         c.state = 'dropped';
         c.team = null;
@@ -704,7 +719,12 @@
       if (this.over) return;
       this.elapsed += dt;
       this.time -= dt;
-      for (const brain of this.brains) brain.update(dt);
+      if (this.brick) this.brick.update();
+      for (const brain of this.brains) {
+        const shut = this.brick && this.brick.openDoors(brain.a.team);
+        brain.update(dt);
+        if (shut) shut();
+      }
       for (const a of this.actors) {
         if (!a.alive) {
           if ((a.respawnT -= dt) <= 0) this.spawn(a);
@@ -723,7 +743,9 @@
           }
         }
         this.updateChannel(a, dt);
+        const shut = this.brick && this.brick.openDoors(a.team);
         this.move(a, dt);
+        if (shut) shut();
         if (a.alive) this.updateActions(a, dt);
       }
       this.separate();

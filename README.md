@@ -42,10 +42,26 @@ Ammo refills slowly at your base, or by picking up a part of a weapon you alread
 Sound is part of the game (headphones help): every weapon sounds different, and footsteps, shots
 and impacts come from their direction, fading and dulling with distance.
 
+## Game modes
+
+Pick a mode in the menu, or add it to the address, for example `index.html?mode=castle`.
+The brick modes are experiments in getting players to build and smash more. They add **F** (or
+middle click) to raise a wall, and in economy modes **R** to trade 12 bricks for ammo.
+
+| Mode | What changes |
+| --- | --- |
+| `classic` | The original rules above |
+| `stamp_bunker` (default) | Walls from a refilling brick meter, flimsy and gone after 40 s. Planting gives attackers 24 bricks; defusers must see the cube |
+| `castle` | Plentiful bricks, breakable base walls with team-only doors, and the bunker rules |
+| `stamp` | The refilling brick meter only |
+| `eco_bunker` | Plentiful bricks and the bunker rules |
+| `economy` | Spawn with 16 bricks, keep half on death, digging pays triple |
+
 ## Code
 
 - `js/sim/` — game rules, world, pathfinding and bots (no DOM, runs in Node). Tunables are in `config.js`.
 - `js/client/` — Three.js rendering, HUD, sound and input.
+- `js/sim/brick.js`, `brickbot.js` — the brick modes and how bots play them.
 - `node test/rules.js` — rule checks.
 - `node test/sim.js 3 medium expert` — headless bot-vs-bot matches for balancing.
 

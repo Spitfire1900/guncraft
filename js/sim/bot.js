@@ -37,9 +37,11 @@
       this.lastPos = null;
       this.giveUp = new Map();
       this.goalT = 0;
+      this.job = null;
     }
 
     onHurt(attacker) {
+      if (this.game.brick) this.brickHurt(attacker);
       // Being shot reveals the shooter, even from behind.
       if (!this.target || !this.target.alive) {
         this.target = attacker;
@@ -220,8 +222,17 @@
     }
 
     act(dt) {
+      if (!this.goal) return;
+      if (!this.game.brick) this.pursue(dt);
+      else if (!this.brickBefore(dt)) {
+        this.pursue(dt);
+        this.brickAfter();
+      }
+    }
+
+    /** The normal objective: plant, defuse, fight or travel. */
+    pursue(dt) {
       const a = this.a, game = this.game, inp = a.input, goal = this.goal;
-      if (!goal) return;
 
       // Plant / defuse.
       if (goal.type === 'plant' && game.onPad(a)) {

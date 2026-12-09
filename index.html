@@ -45,6 +45,10 @@
       <p class="tag">Scavenge weapon parts. Take the Golden Cube. Blow up their base.</p>
       <div id="result"></div>
       <div class="options">
+        <label class="wide">Game mode (applies to a new match)
+          <select id="opt-mode"></select>
+          <span id="mode-blurb"></span>
+        </label>
         <label>Your 4 teammates
           <select id="opt-ally">
             <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
@@ -73,6 +77,7 @@
           <h3>Controls</h3>
           <p><kbd>WASD</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> sprint</p>
           <p><kbd>Left click</kbd> attack / dig · <kbd>Right click</kbd> place block</p>
+          <p>Brick modes: <kbd>F</kbd> or middle click: wall · <kbd>R</kbd> bricks for ammo</p>
           <p><kbd>1</kbd>–<kbd>9</kbd> or wheel: weapons · <kbd>Q</kbd> block type</p>
           <p><kbd>E</kbd> plant / defuse · <kbd>G</kbd> drop cube</p>
           <p><kbd>Tab</kbd> scores · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</p>
@@ -96,6 +101,8 @@
   <script src="js/sim/nav.js"></script>
   <script src="js/sim/game.js"></script>
   <script src="js/sim/bot.js"></script>
+  <script src="js/sim/brick.js"></script>
+  <script src="js/sim/brickbot.js"></script>
   <script src="js/client/models.js"></script>
   <script src="js/client/render.js"></script>
   <script src="js/client/audio.js"></script>

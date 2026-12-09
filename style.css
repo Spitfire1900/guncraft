@@ -79,6 +79,8 @@ h1 span { color: var(--gold); }
 #result h2 { font-size: 30px; color: var(--gold); }
 #result p { margin-bottom: 10px; }
 .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; text-align: left; font-size: 12px; }
+.options .wide { grid-column: 1 / -1; }
+#mode-blurb { display: block; margin-top: 6px; min-height: 2.6em; opacity: .8; }
 select, input[type=range] { width: 100%; margin-top: 4px; background: #23273a; color: #fff; border: 1px solid #4a5070; border-radius: 4px; padding: 6px; font: inherit; font-size: 14px; }
 .buttons { display: flex; gap: 10px; justify-content: center; margin: 18px 0; }
 button { background: var(--gold); color: #1a1400; border: 0; border-bottom: 4px solid #a8860f; border-radius: 6px; padding: 10px 28px; font: inherit; font-weight: bold; font-size: 16px; cursor: pointer; }

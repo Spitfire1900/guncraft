@@ -4,7 +4,9 @@
   const { W, H, L, B, GROUND: G } = GC;
 
   class World {
-    constructor(seed) {
+    /** features: { forts, bunker } from the brick mode, if any. */
+    constructor(seed, features = {}) {
+      this.features = features;
       this.data = new Uint8Array(W * H * L);
       this.listeners = [];
       this.rand = GC.rng(seed);
@@ -20,6 +22,7 @@
       this.cubeHome = { x: 32.5, y: G + 2, z: L / 2 };
       this.spawnerSpots = [];
       this.generate();
+      if (features.forts) GC.buildForts(this);
     }
 
     idx(x, y, z) { return x + W * (z + L * y); }
@@ -50,7 +53,11 @@
     /** Pads and spawn points can't be built over. */
     isProtected(x, y, z) {
       for (const base of this.bases) {
-        if (Math.abs(x - Math.floor(base.pad.x)) <= 2 && Math.abs(z - Math.floor(base.pad.z)) <= 2 && y <= G + 4) return true;
+        if (Math.abs(x - Math.floor(base.pad.x)) <= 2 && Math.abs(z - Math.floor(base.pad.z)) <= 2 && y <= G + 4) {
+          // Bunker modes open the pad to building, except where the cube sits.
+          if (!this.features.bunker) return true;
+          return x === Math.floor(base.pad.x) && z === Math.floor(base.pad.z) && y === G + 1;
+        }
         for (const s of base.spawns) {
           if (Math.abs(x - Math.floor(s.x)) <= 1 && Math.abs(z - Math.floor(s.z)) <= 1 && y <= G + 3) return true;
         }

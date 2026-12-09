@@ -1,11 +1,12 @@
 // Procedural textures and box models: no image assets needed.
 (function (GC) {
   'use strict';
-  const TILES = 16, PX = 16;
+  const TILES = 24, PX = 16;
 
   // [top, side, bottom] atlas tile for each block id.
   const FACES = [null, [0, 1, 2], [2, 2, 2], [3, 3, 3], [5, 4, 5], [6, 6, 6], [7, 7, 7], [8, 8, 8],
-    [9, 9, 9], [10, 10, 10], [11, 11, 11], [12, 10, 10], [13, 11, 11], [14, 14, 14]];
+    [9, 9, 9], [10, 10, 10], [11, 11, 11], [12, 10, 10], [13, 11, 11], [14, 14, 14],
+    [15, 15, 15], [16, 16, 16], [17, 17, 17], [18, 18, 18], [19, 19, 19], [20, 20, 20], [21, 21, 21]];
 
   function makeAtlas() {
     const canvas = document.createElement('canvas');
@@ -44,6 +45,16 @@
     paint(12, [58, 92, 196], 12, ring([190, 214, 255], [58, 92, 196]));
     paint(13, [188, 62, 54], 12, ring([255, 200, 190], [188, 62, 54]));
     paint(14, [210, 194, 140], 22);
+    // brick modes: clay, stamped and bunker bricks, then team walls and doors
+    const courses = (mortar) => (x, y) => (y % 4 === 3 || (x + (Math.floor(y / 4) % 2) * 4) % 8 === 0 ? mortar : null);
+    paint(15, [170, 74, 54], 22, courses([200, 184, 168]));
+    paint(16, [212, 108, 66], 20, courses([240, 214, 180]));
+    paint(17, [104, 66, 62], 14, courses([40, 34, 36]));
+    paint(18, [66, 98, 190], 18, courses([30, 44, 100]));
+    paint(19, [184, 66, 58], 18, courses([96, 30, 28]));
+    const door = (frame) => (x, y) => (x % 5 === 0 || y === 0 || y === 15 ? frame : x === 12 && y === 8 ? [250, 220, 90] : null);
+    paint(20, [140, 110, 78], 14, door([58, 92, 196]));
+    paint(21, [140, 110, 78], 14, door([188, 62, 54]));
     return canvas;
   }
 

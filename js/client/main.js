@@ -17,13 +17,21 @@
   let demo = false;
   let acc = 0, last = performance.now(), beepT = 0;
 
-  const settings = { ally: 'medium', enemy: 'medium', limit: '3', sens: '1' };
+  const settings = { mode: 'stamp_bunker', ally: 'medium', enemy: 'medium', limit: '3', sens: '1' };
+  for (const [id, m] of Object.entries(GC.MODES)) $('opt-mode').add(new Option(m.name, id));
   try { Object.assign(settings, JSON.parse(localStorage.getItem('guncraft') || '{}')); } catch { /* storage unavailable */ }
+  // ?mode=castle opens straight into a mode.
+  const asked = new URLSearchParams(location.search).get('mode');
+  if (asked) settings.mode = asked;
+  if (!GC.MODES[settings.mode]) settings.mode = 'stamp_bunker';
+  const describe = () => { $('mode-blurb').textContent = GC.MODES[settings.mode].blurb; };
+  describe();
   for (const key of Object.keys(settings)) {
     const el = $('opt-' + key);
     el.value = settings[key];
     el.addEventListener('input', () => {
       settings[key] = el.value;
+      describe();
       try { localStorage.setItem('guncraft', JSON.stringify(settings)); } catch { /* ignore */ }
     });
   }
@@ -31,6 +39,7 @@
   function newGame(opts = {}) {
     game = new GC.Game(Object.assign({
       seed: Math.floor(Math.random() * 1e6),
+      mode: settings.mode,
       allyDiff: settings.ally,
       enemyDiff: settings.enemy,
       scoreLimit: +settings.limit,
@@ -90,6 +99,7 @@
     if (state !== 'playing' || !document.pointerLockElement) return;
     if (e.button === 0) mouse.left = true;
     if (e.button === 2) mouse.right = true;
+    if (e.button === 1) { e.preventDefault(); buildWall(); }
   });
   document.addEventListener('mouseup', (e) => {
     if (e.button === 0) mouse.left = false;
@@ -122,8 +132,21 @@
     }
     if (e.code === 'KeyQ') p.material = GC.MATERIALS[(GC.MATERIALS.indexOf(p.material) + 1) % 3];
     if (e.code === 'KeyG' && game.cube.carrier === p) game.dropCube();
+    if (e.code === 'KeyF') buildWall();
+    if (e.code === 'KeyR' && game.brick && game.brick.economy) {
+      const id = game.brick.trade(p);
+      hud.message(id ? `Traded ${GC.AMMO_PRICE} bricks for ${GC.WEAPONS[id].name} ammo`
+        : `Needs ${GC.AMMO_PRICE} bricks and a gun that is low on ammo`, null);
+    }
   });
   document.addEventListener('keyup', (e) => keys.delete(e.code));
+
+  function buildWall() {
+    const p = game.player;
+    if (!game.brick || !p || !p.alive) return;
+    if (!p.blockCount()) hud.message('Out of bricks', null);
+    else game.brick.wall(p);
+  }
 
   function applyInput() {
     const p = game.player;
@@ -164,7 +187,8 @@
           break;
         }
         case 'break': {
-          const color = [0, 0x5f9a40, 0x86603f, 0x808084, 0x68502f, 0x3c7a30, 0xb28c56, 0, 0x8c7870, 0, 0, 0, 0, 0xd2c28c][e.block];
+          const color = [0, 0x5f9a40, 0x86603f, 0x808084, 0x68502f, 0x3c7a30, 0xb28c56, 0, 0x8c7870, 0, 0, 0, 0, 0xd2c28c,
+            0xb0503a, 0xd06a42, 0x6e4a44, 0x3a5cc4, 0xbc3e36, 0x4a6ab0, 0xb05a50][e.block];
           const at = { x: e.x + 0.5, y: e.y + 0.5, z: e.z + 0.5 };
           renderer.burst(at, color, 8, 2.5, 0.13);
           audio.play('break:' + GC.soundMaterial(e.block), from(e.actor, me, 1, at));

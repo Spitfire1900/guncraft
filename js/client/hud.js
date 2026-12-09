@@ -10,7 +10,8 @@
   };
   const CAUSE = (c) => (WEAPONS[c] ? WEAPONS[c].name : c === 'cube' ? 'the Golden Cube' : c === 'fall' ? 'gravity' : c);
   const MAP_COLORS = [null, '#5f9a40', '#86603f', '#808084', '#68502f', '#3c7a30', '#b28c56', '#33343a',
-    '#8c7870', '#3a5cc4', '#bc3e36', '#9ab8ff', '#ffa89c', '#d2c28c'];
+    '#8c7870', '#3a5cc4', '#bc3e36', '#9ab8ff', '#ffa89c', '#d2c28c',
+    '#b0503a', '#d06a42', '#6e4a44', '#4262be', '#b8423a', '#7f93c8', '#c88a80'];
   const SCALE = 2;
 
   class HUD {
@@ -147,8 +148,13 @@
           <div class="pips">${pips || '<span class="pip on">always yours</span>'}</div></div>`;
       }).join('');
       this.set('hotbar', slots);
-      this.set('materials', GC.MATERIALS.map((m) =>
-        `<span class="${me.material === m ? 'active' : ''}">${m} <b>${me.blocks[m]}</b></span>`).join('') + '<small>Q to switch · right-click to build</small>');
+      const brick = this.game.brick;
+      const shown = brick && brick.stamp ? ['planks'] : GC.MATERIALS;
+      const hint = !brick ? 'Q to switch · right-click to build'
+        : `F wall · right-click block${brick.economy ? ' · R ammo' : ' · Q to switch'}`;
+      this.set('materials', shown.map((m) =>
+        `<span class="${me.material === m ? 'active' : ''}">${brick && m === 'planks' ? 'bricks' : m} <b>${me.blocks[m]}</b></span>`).join('') +
+        `<small>${brick && brick.stamp ? 'F wall · right-click block' : hint}</small>`);
     }
 
     markers(viewer, camera) {
@@ -219,6 +225,8 @@
           progress = viewer.channel.progress;
           prompt = viewer.channel.type === 'plant' ? 'Planting…' : 'Defusing…';
         } else if (game.cube.carrier === viewer && game.onPad(viewer)) prompt = 'Hold <kbd>E</kbd> to plant the cube';
+        else if (game.brick && game.brick.bunker && game.cube.state === 'planted' && game.cube.team !== viewer.team &&
+          GC.dist3(viewer.pos, game.cube.pos) < 3.5 && !game.brick.seesCube(viewer)) prompt = 'Dig until you can see the cube';
         else if (game.canDefuse(viewer)) prompt = 'Hold <kbd>E</kbd> to defuse';
         else if (game.cube.carrier === viewer) prompt = '<kbd>G</kbd> drop cube';
       }

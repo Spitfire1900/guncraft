@@ -10,6 +10,8 @@
   GC.B = {
     AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, WOOD: 4, LEAVES: 5, PLANKS: 6,
     BEDROCK: 7, BRICK: 8, BLUE: 9, RED: 10, BLUEPAD: 11, REDPAD: 12, SAND: 13,
+    // brick modes only
+    CLAY: 14, STAMPED: 15, BUNKER: 16, BLUEWALL: 17, REDWALL: 18, BLUEDOOR: 19, REDDOOR: 20,
   };
 
   // hardness = seconds to break with the pickaxe. Infinity = unbreakable.
@@ -28,6 +30,13 @@
     { name: 'blue target', hardness: Infinity },
     { name: 'red target', hardness: Infinity },
     { name: 'sand', hardness: 0.35, drop: 'dirt' },
+    { name: 'clay brick', hardness: 0.7, drop: 'planks' },
+    { name: 'stamped brick', hardness: 0.15 },
+    { name: 'bunker brick', hardness: 1.5 },
+    { name: 'blue wall', hardness: 2.5, drop: 'stone' },
+    { name: 'red wall', hardness: 2.5, drop: 'stone' },
+    { name: 'blue door', hardness: 2.5, drop: 'planks' },
+    { name: 'red door', hardness: 2.5, drop: 'planks' },
   ];
 
   GC.MATERIALS = ['dirt', 'stone', 'planks'];

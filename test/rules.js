@@ -1,13 +1,13 @@
 // Checks for the core rules: node test/rules.js
 'use strict';
-for (const f of ['config', 'world', 'nav', 'game', 'bot']) require(`../js/sim/${f}.js`);
+for (const f of ['config', 'world', 'nav', 'game', 'bot', 'brick', 'brickbot']) require(`../js/sim/${f}.js`);
 require('../js/client/footsteps.js');
 const assert = require('assert');
 const GC = globalThis.GC;
 const { WEAPONS, B } = GC;
 
-const fresh = () => {
-  const game = new GC.Game({ seed: 5 });
+const fresh = (mode) => {
+  const game = new GC.Game({ seed: 5, mode });
   game.brains.length = 0; // freeze the CPUs
   game.pickups.length = 0;
   for (const s of game.spawners) s.wait = 1e9, s.pickup = null;
@@ -142,6 +142,82 @@ const tests = {
     g.time = 0.01;
     run(g, 0.1);
     assert(g.overtime && !g.over);
+  },
+  'classic mode has no brick rules'() {
+    const g = fresh();
+    assert.strictEqual(g.brick, null);
+    assert.strictEqual(g.world.get(25, GC.GROUND + 1, 18), B.BLUE);
+  },
+  'stamp: spawn with bricks, one press lays a wall that later fades'() {
+    const g = fresh('stamp'), p = g.player;
+    assert.strictEqual(p.blockCount(), 24);
+    p.pos = { x: 32.5, y: GC.GROUND + 1, z: 40.5 };
+    p.protectT = 0;
+    run(g, 0.3);
+    assert.strictEqual(g.brick.wall(p), 6);
+    const count = () => g.world.data.reduce((n, id) => n + (id === B.STAMPED), 0);
+    assert.strictEqual(count(), 6);
+    run(g, 42);
+    assert.strictEqual(count(), 0);
+    assert(p.blockCount() > 50, 'meter refills');
+  },
+  'economy: keep half on death, trade bricks for ammo'() {
+    const g = fresh('economy'), p = g.player;
+    assert.strictEqual(p.blockCount(), 16);
+    give(p, 'bow');
+    p.ammo.bow = 0;
+    p.weapon = 'bow';
+    assert.strictEqual(g.brick.trade(p), 'bow');
+    assert.deepStrictEqual([p.ammo.bow, p.blockCount()], [6, 4]);
+    p.blocks.planks = 40;
+    p.protectT = 0;
+    g.damage(p, 999, null, 'fall');
+    assert(g.pickups.every((i) => i.type !== 'blocks'));
+    run(g, GC.RULES.respawn + 0.5);
+    assert.strictEqual(p.blockCount(), 36);
+  },
+  'castle: team doors, walls that crack before they break'() {
+    const g = fresh('castle'), p = g.player, y = GC.GROUND + 1;
+    assert.strictEqual(g.world.get(22, y, 18), B.BLUEDOOR);
+    const walkThrough = (a) => {
+      Object.assign(a.pos, { x: 23, y, z: 16.5 });
+      a.yaw = Math.PI; // towards +z
+      a.input.forward = 1;
+      run(g, 1);
+      a.input.forward = 0;
+      return a.pos.z > 19;
+    };
+    assert(walkThrough(p), 'own door');
+    assert(!walkThrough(g.actors[5]), 'enemy door');
+    assert.strictEqual(g.world.get(22, y, 18), B.BLUEDOOR);
+    const at = { x: 28.5, y: y + 1.5, z: 19 };
+    const walls = () => g.world.data.reduce((n, id) => n + (id === B.BLUEWALL), 0);
+    const before = walls();
+    g.explode(at, 4, 2.4, 0, null, 'rocket');
+    assert.strictEqual(walls(), before);
+    g.explode(at, 4, 2.4, 0, null, 'rocket');
+    assert(walls() < before);
+  },
+  'bunker: bricks by the planted cube are tough, block the defuse, then vanish'() {
+    const g = fresh('eco_bunker'), p = g.player, foe = g.actors[5];
+    const pad = g.targetPad(0);
+    Object.assign(p.pos, { x: pad.x + 1.5, y: pad.y, z: pad.z });
+    g.cube.state = 'carried';
+    g.cube.carrier = p;
+    p.input.interact = true;
+    run(g, GC.RULES.plantTime + 0.5);
+    assert.strictEqual(g.cube.state, 'planted');
+    p.input.interact = false;
+    assert.strictEqual(p.blockCount(), 40);
+    Object.assign(foe.pos, { x: pad.x - 2, y: pad.y, z: pad.z });
+    assert(g.canDefuse(foe));
+    const x = Math.floor(pad.x) - 1, z = Math.floor(pad.z);
+    for (const y of [pad.y, pad.y + 1]) for (const dz of [-1, 0, 1]) { p.placeCooldown = 0; g.placeBlock(p, x, y, z + dz); }
+    assert.strictEqual(g.world.get(x, pad.y, z), B.BUNKER);
+    assert(!g.canDefuse(foe));
+    Object.assign(p.pos, { x: 5.5, y: 14, z: 30.5 });
+    run(g, GC.RULES.fuse + 0.5);
+    assert.strictEqual(g.world.get(x, pad.y, z), B.AIR);
   },
 };
 
