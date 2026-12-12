@@ -469,23 +469,30 @@
       bx(g, 0.004, 0.06, 0.1, mat(0xeeeeee), 0.04, 0.02, -0.1);
       bx(g, 0.06, 0.004, 0.1, mat(0xeeeeee), 0.04, 0.02, -0.1);
     } else if (id === 'rifle') {
-      // Bolt-action rifle: walnut stock, long blued barrel, iron sights and a glowing muzzle band.
-      const blued = metal(0x2b3038, 70), accent = metal(c, 70);
-      bx(g, 0.08, 0.1, 0.5, wood, 0, -0.02, -0.12);                  // fore-end
-      bx(g, 0.09, 0.17, 0.22, wood, 0, -0.07, 0.24, 0.22, 0, 0);     // butt
-      bx(g, 0.094, 0.03, 0.22, woodDark, 0, -0.01, 0.24, 0.22, 0, 0);
-      bx(g, 0.096, 0.17, 0.02, mat(0x26282c), 0, -0.1, 0.355, 0.22, 0, 0); // butt plate
-      bx(g, 0.06, 0.12, 0.07, wood, 0, -0.1, 0.06, 0.45, 0, 0);       // pistol grip
-      bx(g, 0.07, 0.07, 0.26, blued, 0, 0.05, 0.02);                  // receiver
-      part(g, cyl(0.022, 0.026, 0.72, 10), blued, 0, 0.05, -0.47);   // barrel
-      part(g, cyl(0.03, 0.03, 0.05, 10), accent, 0, 0.05, -0.79);    // muzzle band
-      part(g, cyl(0.02, 0.02, 0.051, 10), glow(0x0a0c10), 0, 0.05, -0.791);
-      bx(g, 0.016, 0.016, 0.07, steel, 0.06, 0.06, 0.08);              // bolt handle
-      part(g, ball(0.022), steel, 0.09, 0.05, 0.08);
-      bx(g, 0.04, 0.12, 0.05, steelDark, 0, -0.08, -0.0, 0.4, 0, 0); // trigger guard
-      bx(g, 0.012, 0.03, 0.02, blued, 0, 0.085, 0.1);                 // rear sight
-      bx(g, 0.01, 0.035, 0.015, accent, 0, 0.085, -0.79);             // front sight post
-      bx(g, 0.084, 0.012, 0.3, accent, 0, -0.03, -0.12);              // accent stripe
+      // Bolt-action hunting rifle: one long walnut stock, a plain blued barrel, iron sights and a leather sling.
+      const blued = metal(0x2b3038, 70), strap = mat(0x5a3a22);
+      bx(g, 0.066, 0.07, 0.62, wood, 0, 0.005, -0.2);                 // fore-end, running well up the barrel
+      bx(g, 0.062, 0.05, 0.04, woodDark, 0, 0.015, -0.53);            // fore-end tip
+      bx(g, 0.074, 0.04, 0.18, woodDark, 0, -0.02, -0.12);            // checkered grip panel
+      bx(g, 0.08, 0.15, 0.24, wood, 0, -0.07, 0.25, 0.2, 0, 0);       // butt
+      bx(g, 0.084, 0.04, 0.12, wood, 0, 0.0, 0.22, 0.12, 0, 0);       // cheek piece
+      bx(g, 0.086, 0.16, 0.025, mat(0x1c1c1c), 0, -0.1, 0.375, 0.2, 0, 0); // recoil pad
+      bx(g, 0.06, 0.12, 0.07, wood, 0, -0.1, 0.07, 0.45, 0, 0);       // pistol grip
+      bx(g, 0.06, 0.06, 0.24, blued, 0, 0.06, 0.03);                  // receiver
+      part(g, cyl(0.019, 0.024, 0.74, 10), blued, 0, 0.065, -0.47);  // barrel
+      part(g, cyl(0.013, 0.013, 0.011, 10), glow(0x0a0c10), 0, 0.065, -0.84); // bore
+      bx(g, 0.014, 0.014, 0.08, steel, 0.055, 0.07, 0.1, 0, -0.5, 0); // bolt handle, swept back
+      part(g, ball(0.022), steel, 0.085, 0.065, 0.12);
+      bx(g, 0.04, 0.012, 0.09, steelDark, 0, -0.05, 0.02);            // trigger guard
+      bx(g, 0.012, 0.04, 0.012, steelDark, 0, -0.055, 0.04);          // trigger
+      bx(g, 0.024, 0.026, 0.02, blued, 0, 0.1, 0.0);                  // rear sight
+      bx(g, 0.008, 0.03, 0.01, blued, 0, 0.095, -0.8);                // front sight post
+      part(g, ball(0.011), glow(c), 0, 0.112, -0.8);                  // bead
+      // Sling hanging between the swivels.
+      bx(g, 0.012, 0.03, 0.012, steel, 0, -0.05, -0.42);
+      bx(g, 0.012, 0.03, 0.012, steel, 0, -0.155, 0.3);
+      bx(g, 0.03, 0.01, 0.421, strap, 0, -0.135, -0.230, 0.376, 0, 0);
+      bx(g, 0.03, 0.01, 0.354, strap, 0, -0.190, 0.130, -0.117, 0, 0);
     } else if (id === 'blunderbuss') {
       bx(g, 0.09, 0.13, 0.32, wood, 0, -0.02, 0.02);
       bx(g, 0.1, 0.2, 0.18, wood, 0, -0.08, 0.2, 0.35, 0, 0);
