@@ -8,7 +8,11 @@
   const LAND_SPEED = 5;    // falling slower than this lands silently
 
   class Footsteps {
-    constructor() { this.tracks = new WeakMap(); }
+    /** opts.jumps: also report take-offs ({ kind: 'jump' }). */
+    constructor(opts = {}) {
+      this.tracks = new WeakMap();
+      this.jumps = !!opts.jumps;
+    }
 
     /** Block id under an actor's feet (checking the corners when hanging over a ledge). */
     ground(world, p) {
@@ -20,7 +24,7 @@
       return 0;
     }
 
-    /** Calls report({ actor, kind: 'step'|'land', block, strength }) for whatever just happened. */
+    /** Calls report({ actor, kind: 'step'|'land'|'jump', block, strength }) for whatever just happened. */
     update(game, dt, report) {
       for (const a of game.actors) {
         let t = this.tracks.get(a);
@@ -34,6 +38,11 @@
         t.x = p.x;
         t.z = p.z;
         if (!a.onGround) {
+          // Leaving the ground upward under your own power is a jump; walking off a ledge is silent.
+          if (this.jumps && t.onGround && a.input.jump && a.vel.y > 3) {
+            const under = { x: p.x, y: p.y - a.vel.y * dt, z: p.z };
+            report({ actor: a, kind: 'jump', block: this.ground(game.world, under) || 2, strength: 1 });
+          }
           t.onGround = false;
           t.vy = a.vel.y; // the sim zeroes this on touchdown, so remember it
           continue;
