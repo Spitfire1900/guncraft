@@ -13,7 +13,32 @@
   const mouse = { left: false, right: false };
 
   let game = null;
-  let state = 'menu'; // menu | playing | paused | over
+  let state = 'menu'; // menu | playing | paused | over | console
+  let timeScale = 1;
+  const devConsole = new GC.DevConsole({
+    game: () => game,
+    newGame: (opts) => { newGame(opts); },
+    timeScale: (v) => { if (v !== undefined) timeScale = v; return timeScale; },
+    close: () => closeConsole(),
+  });
+
+  function openConsole() {
+    if (state !== 'playing' || demo) return;
+    state = 'console';
+    keys.clear();
+    mouse.left = mouse.right = false;
+    devConsole.open();
+    document.exitPointerLock();
+  }
+
+  function closeConsole() {
+    if (state !== 'console') return;
+    devConsole.close();
+    if (game.over) return;
+    state = 'playing';
+    keys.clear();
+    lock();
+  }
   let demo = false;
   let acc = 0, last = performance.now(), beepT = 0;
 
@@ -114,6 +139,7 @@
   }, { passive: true });
 
   document.addEventListener('keydown', (e) => {
+    if (e.code === 'Backquote' && state === 'playing') { e.preventDefault(); openConsole(); return; }
     if (state !== 'playing') return;
     if (['Tab', 'Space', 'KeyW', 'KeyS', 'KeyD', 'KeyC', 'ControlLeft', 'ControlRight'].includes(e.code)) e.preventDefault();
     keys.add(e.code);
@@ -271,7 +297,7 @@
     last = now;
     if (!game) return;
     if (state === 'playing') {
-      acc += dt;
+      acc += dt * timeScale;
       while (acc >= STEP && state === 'playing') {
         applyInput();
         game.update(STEP);
@@ -284,6 +310,7 @@
         audio.play('beep', { pos: game.cube.pos });
       }
     }
+    devConsole.tick(dt);
     const me = viewer();
     if (state === 'menu') {
       // Slow fly-over behind the menu.

@@ -41,6 +41,7 @@
       this.vel = { x: 0, y: 0, z: 0 };
       this.kills = 0; this.deaths = 0; this.plants = 0; this.defuses = 0;
       this.material = 'dirt';
+      this.cheats = {}; // console toggles (god, fly, speed, ammo, dig); they survive respawns
       this.reset();
     }
     reset() {
@@ -346,7 +347,7 @@
     // ---------------------------------------------------------------- combat
 
     damage(victim, amount, attacker, cause) {
-      if (!victim.alive || this.over || victim.protectT > 0) return false;
+      if (!victim.alive || this.over || victim.protectT > 0 || victim.cheats.god) return false;
       if (attacker && attacker !== victim && attacker.team === victim.team) return false;
       // The Golden Cube shields whoever carries it.
       if (this.cube.carrier === victim && cause !== 'cube') amount *= RULES.carrierArmor;
@@ -389,7 +390,7 @@
     }
 
     fire(a, w, id) {
-      a.ammo[id]--;
+      if (!a.cheats.ammo) a.ammo[id]--;
       const eye = a.eye();
       const f = GC.lookDir(a.yaw, a.pitch);
       for (let i = 0; i < w.count; i++) {
@@ -607,6 +608,7 @@
         const cur = a.mining;
         const speed = a.difficulty ? GC.DIFFICULTY[a.difficulty].digSpeed : 1;
         cur.progress += (dt * speed * (w.digRate || 1)) / GC.BLOCKS[this.world.get(cur.x, cur.y, cur.z)].hardness;
+        if (a.cheats.dig) cur.progress = 1;
         if ((cur.tick -= dt) <= 0) { cur.tick = 0.25; this.emit('dig', { actor: a, x: cur.x, y: cur.y, z: cur.z }); }
         if (cur.progress >= 1) {
           if (w.bore) this.bore(a, cur.x, cur.y, cur.z);
@@ -624,6 +626,22 @@
 
     // ---------------------------------------------------------------- physics
 
+    /** Console noclip: fly where you look, straight through blocks. Jump rises, crouch sinks. */
+    fly(a, dt) {
+      const inp = a.input, d = GC.lookDir(a.yaw, a.pitch);
+      const speed = (inp.sprint ? 26 : 11) * (a.cheats.speed || 1) * dt;
+      const sin = Math.sin(a.yaw), cos = Math.cos(a.yaw);
+      a.pos.x += (d.x * inp.forward + cos * inp.strafe) * speed;
+      a.pos.y += (d.y * inp.forward + (inp.jump ? 1 : 0) - (inp.crouch ? 1 : 0)) * speed;
+      a.pos.z += (d.z * inp.forward - sin * inp.strafe) * speed;
+      a.pos.x = clamp(a.pos.x, 0.5, GC.W - 0.5);
+      a.pos.y = clamp(a.pos.y, 1, GC.H - 2);
+      a.pos.z = clamp(a.pos.z, 0.5, GC.L - 0.5);
+      a.vel.x = a.vel.y = a.vel.z = 0;
+      a.onGround = false;
+      a.crouching = false;
+    }
+
     collides(x, y, z) {
       const x0 = Math.floor(x - HALF), x1 = Math.floor(x + HALF - 1e-6);
       const y0 = Math.floor(y), y1 = Math.floor(y + HEIGHT - 1e-6);
@@ -636,12 +654,14 @@
 
     move(a, dt) {
       const inp = a.input;
+      if (a.cheats.fly) return this.fly(a, dt);
       const carrying = this.cube.carrier === a;
       a.crouching = !!inp.crouch;
       let speed = inp.sprint && !carrying && inp.forward > 0 ? 6.6 : 4.8;
       if (carrying) speed = inp.sprint && inp.forward > 0 ? 5.6 : 4.8;
       if (a.crouching) speed = CROUCH.speed;
       if (a.channel) speed = 0;
+      speed *= a.cheats.speed || 1;
       const len = Math.max(1, Math.hypot(inp.forward, inp.strafe));
       const f = inp.forward / len, s = inp.strafe / len;
       const sin = Math.sin(a.yaw), cos = Math.cos(a.yaw);

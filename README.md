@@ -22,6 +22,14 @@ Or open `index.html` from a local copy. There is no build step or install, and i
 | E | plant or defuse (hold) |
 | G | drop the cube |
 | Tab / Esc / M | scores, pause, mute |
+| ~ | developer console (debug commands and cheats; type `help`) |
+
+## Developer console
+
+Press **~** during a match. It pauses the match while open. Type `help` for the full list. Highlights:
+`give <weapon|all>`, `god`, `fly`, `infammo`, `instadig`, `speed <x>`, `tp base|cube|<name>|x y z`,
+`kill enemies`, `freeze` (bots), `timescale <x>`, `skip <s>`, `rotate` (spawner parts), `spawners`,
+`who`, `stats` (debug overlay), `restart [seed] [mode]`. Tab completes; Up/Down recalls history.
 
 ## Rules
 
