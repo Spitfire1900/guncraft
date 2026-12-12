@@ -998,6 +998,50 @@
       this.burst(pos, 0x5a4a3a, 18, radius, 0.22);
     }
 
+    /** War hammer swing: a crescent shockwave rolls forward along the aim and dies exactly at the hammer's reach. */
+    hammerWave(actor) {
+      const reach = GC.WEAPONS.hammer.range, half = Math.PI / 4, life = 0.28;
+      const eye = actor.eye(), dir = GC.lookDir(actor.yaw, actor.pitch);
+      // Soft edges: vertex alpha falls off towards the top, bottom and tips.
+      const soften = (geo, along, across) => {
+        const pos = geo.attributes.position, col = [];
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+          const tip = Math.abs(Math.atan2(x, -z)) / half;           // 0 dead ahead, 1 at the ends of the arc
+          const v = Math.max(0, 1 - tip * tip) * Math.pow(Math.max(0, 1 - Math.abs(across(x, y, z))), 0.9) * along;
+          col.push(1, 1, 1, v);
+        }
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+        return geo;
+      };
+      const add = (geo, color, alpha, pos, rot) => {
+        const mat = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, toneMapped: false,
+          side: THREE.DoubleSide, vertexColors: true });
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(pos);
+        m.rotation.order = 'YXZ';
+        m.rotation.set(rot, actor.yaw, 0);
+        this.scene.add(m);
+        this.effects.push({ m, life, max: life, alpha, wave: [1.0, reach] });
+      };
+      const at = new THREE.Vector3(eye.x, eye.y - 0.45, eye.z);
+      // The air wave: a curved band at hammer height, tilted with the aim.
+      for (const [h, color, alpha] of [[0.7, 0xfffaf0, 0.75], [1.5, 0xffd8a0, 0.35]]) {
+        const geo = new THREE.CylinderGeometry(1, 1, h, 24, 6, true, Math.PI - half, half * 2);
+        add(soften(geo, 1, (x, y) => (2 * y) / h), color, alpha, at, actor.pitch);
+      }
+      // The ground ripple under it, for anyone watching from the side.
+      const feet = new THREE.Vector3(actor.pos.x, actor.pos.y + 0.06, actor.pos.z);
+      const ring = new THREE.RingGeometry(0.8, 1, 24, 3, Math.PI / 2 - half, half * 2).rotateX(-Math.PI / 2);
+      add(soften(ring, 1, (x, y, z) => (Math.hypot(x, z) - 0.9) / 0.1), 0xfff0d8, 0.8, feet, 0);
+      // Dust kicked up where the wave runs out.
+      for (let i = -2; i <= 2; i++) {
+        const a = actor.yaw + i * half / 2.5, c = Math.cos(actor.pitch);
+        const p = { x: at.x - Math.sin(a) * reach * c, y: at.y + dir.y * reach, z: at.z - Math.cos(a) * reach * c };
+        this.puff(p, 0xd8c8a8, 0.25, 0.35, 0.7, 0.5, false, { x: dir.x * 2, y: 0.6, z: dir.z * 2 });
+      }
+    }
+
     trail(from, to) {
       // Rail shot: a hot white core inside a violet beam that fades, with a spiral of sparks along it.
       const a = new THREE.Vector3(from.x, from.y, from.z), b = new THREE.Vector3(to.x, to.y, to.z);
@@ -1029,9 +1073,10 @@
         const e = this.effects[i];
         e.life -= dt;
         const k = Math.max(0, e.life / e.max);
-        e.m.material.opacity = k * (e.alpha === undefined ? 0.8 : e.alpha);
+        e.m.material.opacity = (e.wave ? Math.sqrt(k) : k) * (e.alpha === undefined ? 0.8 : e.alpha);
         if (e.v) { e.m.position.addScaledVector(e.v, dt); e.v.multiplyScalar(Math.max(0, 1 - dt * 2)); }
-        if (e.sprite) e.m.scale.setScalar(e.base + (1 - k * k) * e.grow);
+        if (e.wave) { const r = e.wave[0] + (e.wave[1] - e.wave[0]) * (1 - k * k); e.m.scale.set(r, 1, r); }
+        else if (e.sprite) e.m.scale.setScalar(e.base + (1 - k * k) * e.grow);
         else if (e.thin) e.m.scale.set(k, 1, k);
         else if (e.grow) e.m.scale.setScalar(0.3 + (1 - k) * e.grow);
         if (e.life <= 0) {

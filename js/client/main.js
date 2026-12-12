@@ -204,6 +204,7 @@
         case 'shoot':
           if (e.actor === me) renderer.swing = 1;
           if (e.type === 'shoot') renderer.muzzle(e.actor, e.weapon, e.actor === me);
+          if (e.type === 'swing' && e.weapon === 'hammer') renderer.hammerWave(e.actor);
           audio.play('use:' + e.weapon, from(e.actor, me, 1, e.actor.eye()));
           break;
         case 'empty':
