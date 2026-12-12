@@ -392,6 +392,29 @@
       const trunk = new THREE.MeshLambertMaterial({ map: tileTex(4, 2), color: 0xd0c0b0 });
       const leaf = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0xb4c898 });
       const pine = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0xb8c898 });
+      // Leaf cards over every canopy box, as on the arena's own trees, so the outline is ragged foliage.
+      const cp = [], cu = [], cc = [], cn = [], ci = [];
+      const cards = (x0, y0, z0, w, h, sc) => {
+        const n = Math.round(w * w * 0.35 + 6);
+        for (let k = 0; k < n; k++) {
+          const top = rand() < 0.55;
+          const ang = rand() * Math.PI * 2, rr = top ? rand() * 0.45 : 0.5;
+          const px = x0 + Math.cos(ang) * w * rr, pz = z0 + Math.sin(ang) * w * rr;
+          const py = y0 + (top ? h / 2 : (rand() - 0.5) * h);
+          const sz = (2.2 + rand() * 1.6) * sc, a = rand() * Math.PI, t = (rand() - 0.5) * 1.4;
+          const ux = Math.cos(a) * sz, uz = Math.sin(a) * sz;
+          const vx = Math.sin(a) * Math.sin(t) * sz, vy = Math.cos(t) * sz, vz = -Math.cos(a) * Math.sin(t) * sz;
+          const tint = (top ? 1.1 : 0.62 + (py - (y0 - h / 2)) / h * 0.4) * (0.8 + rand() * 0.35);
+          const base = cp.length / 3;
+          for (const [su, sv, u, v] of [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) {
+            cp.push(px + ux * su * 0.5 + vx * sv * 0.5, py + vy * sv * 0.5, pz + uz * su * 0.5 + vz * sv * 0.5);
+            cu.push((28 + 0.01 + u * 0.98) / GC.models.TILES, 0.01 + v * 0.98);
+            cc.push(tint, tint, tint);
+            cn.push(0, 1, 0);
+          }
+          ci.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      };
       const tree = (tx, tz, kind, sc) => {
         const g = new THREE.Group();
         const th = (kind ? 9 : 6) * sc;
@@ -400,15 +423,17 @@
         g.add(t);
         if (kind) {
           for (let k = 0; k < 5; k++) {
-            const w = (8 - k * 1.5) * sc, c = new THREE.Mesh(GC.models.geo(w, 2.2 * sc, w), pine);
+            const w = (8 - k * 1.5) * sc, c = new THREE.Mesh(GC.models.geo(w * 0.85, 2.2 * sc, w * 0.85), pine);
             c.position.y = th - 1 + k * 2.2 * sc;
             g.add(c);
+            cards(tx, G + c.position.y, tz, w * 0.9, 2.2 * sc, sc * 0.8);
           }
         } else {
           for (const [w, h, y, o] of [[9, 4, 0, 0], [7, 3, 3, 0.6], [4.5, 2.5, 5.2, -0.5]]) {
-            const c = new THREE.Mesh(GC.models.geo(w * sc, h * sc, w * sc), leaf);
+            const c = new THREE.Mesh(GC.models.geo(w * sc * 0.85, h * sc, w * sc * 0.85), leaf);
             c.position.set(o, th + y * sc - 1, 0);
             g.add(c);
+            cards(tx + o, G + c.position.y, tz, w * sc, h * sc, sc);
           }
         }
         g.position.set(tx, G, tz);
@@ -422,11 +447,19 @@
         if (rand() < 0.35) { tx = -10 + rand() * (W + 20); tz = rand() < 0.5 ? -12 - rand() * 26 : L + 12 + rand() * 26; }
         tree(tx, tz, rand() < 0.5 ? 1 : 0, 0.65 + rand() * 0.45);
       }
+      const cg = new THREE.BufferGeometry();
+      cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3));
+      cg.setAttribute('uv', new THREE.Float32BufferAttribute(cu, 2));
+      cg.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3));
+      cg.setAttribute('normal', new THREE.Float32BufferAttribute(cn, 3));
+      cg.setIndex(ci);
+      this.scene.add(new THREE.Mesh(cg, this.decorMat));
+      const hillMat = new THREE.MeshLambertMaterial({ map: tileTex(6, 10), color: 0xa8b888 });
       for (let i = 0; i < 26; i++) {
         const a = rand() * Math.PI * 2, dist = 150 + rand() * 80;
         const hx = W / 2 + Math.cos(a) * dist, hz = L / 2 + Math.sin(a) * dist;
         for (let k = 0; k < 4; k++) {
-          const m = new THREE.Mesh(GC.models.geo(1, 1, 1), grass);
+          const m = new THREE.Mesh(GC.models.geo(1, 1, 1), hillMat);
           m.scale.set(46 - k * 9, 7 + k * 6, 46 - k * 9);
           m.position.set(hx, G + (7 + k * 6) / 2 - 3, hz);
           this.scene.add(m);
@@ -476,6 +509,7 @@
               });
               if (ao[0] + ao[2] <= ao[1] + ao[3]) index.push(base, base + 1, base + 2, base, base + 2, base + 3);
               else index.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+              if (id === GC.B.BRICK && ny === 0) this.addStones(x, y, z, d, tile, (col[col.length - 1] + col[col.length - 4]) / 2, pos, uv, col, nor, index);
             }
           }
       const g = new THREE.BufferGeometry();
@@ -491,6 +525,44 @@
       decor.setAttribute('normal', new THREE.Float32BufferAttribute(dnor, 3));
       decor.setIndex(dindex);
       return { g, decor };
+    }
+
+    /** Rough stacked stones: each stone drawn on a pillar face juts out by its own amount, textured to line up with the tile. */
+    addStones(x, y, z, d, tile, light, pos, uv, col, nor, index) {
+      const M = GC.models, [nx, , nz] = d.n;
+      const o = d.c[0], U = [d.c[1][0] - o[0], 0, d.c[1][2] - o[2]];
+      const at = (u, v, p) => [x + o[0] + U[0] * u + nx * p, y + v, z + o[2] + U[2] * u + nz * p];
+      const tu = (u) => (tile + 0.01 + u * 0.98) / M.TILES, tv = (v) => 0.01 + v * 0.98;
+      const quad = (a, b, c2, e, uvs, k, n) => {
+        const base = pos.length / 3;
+        for (const [i, q] of [a, b, c2, e].entries()) {
+          pos.push(q[0], q[1], q[2]);
+          nor.push(n[0], n[1], n[2]);
+          uv.push(uvs[i][0], uvs[i][1]);
+          col.push(k, k, k);
+        }
+        index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      };
+      for (let row = 0; row < 2; row++) {
+        const off = row ? 14 / 64 : 0, v0 = row ? 0.04 : 0.54, v1 = row ? 0.46 : 0.96;
+        for (let k = 0; k < 3; k++) {
+          const ua = Math.max(0, k * 0.5 - off) + 0.035, ub = Math.min(1, (k + 1) * 0.5 - off) - 0.035;
+          if (ub - ua < 0.15) continue;
+          let h = (Math.imul(x, 73856093) ^ Math.imul(y * 4 + row, 19349663) ^ Math.imul(z, 83492791) ^ Math.imul(k * 7 + nx * 3 + nz * 5 + 11, 2654435761)) >>> 0;
+          h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+          if ((h & 255) < 90) continue;
+          const p = 0.04 + ((h >>> 8) & 255) / 255 * 0.14, tint = light * (0.88 + ((h >>> 16) & 255) / 255 * 0.24);
+          const lift = (((h >>> 24) & 15) / 15 - 0.5) * 0.03;
+          const a = at(ua, v0 + lift, p), b = at(ub, v0 + lift, p), c2 = at(ub, v1 + lift, p), e = at(ua, v1 + lift, p);
+          quad(a, b, c2, e, [[tu(ua), tv(v0)], [tu(ub), tv(v0)], [tu(ub), tv(v1)], [tu(ua), tv(v1)]], tint * 1.04, d.n);
+          // The stone's sides, back to the wall: top catches sky light, the rest are in shade.
+          const edgeUV = [[tu(ua), tv(v1)], [tu(ub), tv(v1)], [tu(ub), tv(v1 - 0.06)], [tu(ua), tv(v1 - 0.06)]];
+          quad(at(ua, v1 + lift, p), at(ub, v1 + lift, p), at(ub, v1 + lift, 0), at(ua, v1 + lift, 0), edgeUV, tint * 1.12, [0, 1, 0]);
+          quad(at(ub, v0 + lift, p), at(ua, v0 + lift, p), at(ua, v0 + lift, 0), at(ub, v0 + lift, 0), edgeUV, tint * 0.55, [0, -1, 0]);
+          quad(at(ub, v0 + lift, 0), at(ub, v1 + lift, 0), at(ub, v1 + lift, p), at(ub, v0 + lift, p), edgeUV, tint * 0.75, U);
+          quad(at(ua, v1 + lift, 0), at(ua, v0 + lift, 0), at(ua, v0 + lift, p), at(ua, v1 + lift, p), edgeUV, tint * 0.75, [-U[0], 0, -U[2]]);
+        }
+      }
     }
 
     /** One upright cross of two cards using atlas tile `tile` (rocks). */
@@ -514,13 +586,19 @@
       // Canopy volume: sunlit on top, darker underneath and inside, like the reference's foliage.
       const above = world.get(x, y + 1, z) === GC.B.LEAVES, below = world.get(x, y - 1, z) === GC.B.LEAVES;
       const shadeK = above ? (below ? 0.62 : 0.5) : 1.15;
-      for (let k = 0; k < 3; k++) {
+      // Push the cards out toward open air so the canopy edge is ragged rather than a cube.
+      let ox = 0, oy = 0, oz = 0;
+      for (const d of DIRS) if (!world.get(x + d.n[0], y + d.n[1], z + d.n[2])) { ox += d.n[0]; oy += d.n[1]; oz += d.n[2]; }
+      const ol = Math.hypot(ox, oy, oz) || 1, push = 0.32 * scale;
+      ox = ox / ol * push; oy = oy / ol * push; oz = oz / ol * push;
+      const cards = scale < 1 ? 3 : 5;
+      for (let k = 0; k < cards; k++) {
         let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791) ^ Math.imul(k + 1, 2654435761)) >>> 0;
         h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
-        const a = ((h & 1023) / 1024) * Math.PI, t = (((h >>> 10) & 1023) / 1024 - 0.5) * 1.6, sz = (1.0 + (((h >>> 20) & 255) / 255) * 0.5) * scale;
+        const a = ((h & 1023) / 1024) * Math.PI, t = (((h >>> 10) & 1023) / 1024 - 0.5) * 1.6, sz = (1.15 + (((h >>> 20) & 255) / 255) * 0.7) * scale;
         const ux = Math.cos(a) * sz, uz = Math.sin(a) * sz;
         const vx = Math.sin(a) * Math.sin(t) * sz, vy = Math.cos(t) * sz, vz = -Math.cos(a) * Math.sin(t) * sz;
-        const cx = x + 0.5 + (((h >>> 6) & 15) / 15 - 0.5) * 0.5, cy = y + 0.5 + (((h >>> 14) & 15) / 15 - 0.5) * 0.5, cz = z + 0.5 + (((h >>> 22) & 15) / 15 - 0.5) * 0.5;
+        const cx = x + 0.5 + ox + (((h >>> 6) & 15) / 15 - 0.5) * 0.7, cy = y + 0.5 + oy + (((h >>> 14) & 15) / 15 - 0.5) * 0.6, cz = z + 0.5 + oz + (((h >>> 22) & 15) / 15 - 0.5) * 0.7;
         const base = pos.length / 3, tint = (0.75 + (((h >>> 3) & 255) / 255) * 0.5) * shadeK;
         for (const [su, sv, u, v] of [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) {
           pos.push(cx + ux * su * 0.5 + vx * sv * 0.5, cy + vy * sv * 0.5, cz + uz * su * 0.5 + vz * sv * 0.5);
