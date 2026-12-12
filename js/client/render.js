@@ -143,6 +143,8 @@
       this.rt.setSize(w * pr, h * pr);
       this.rt.depthTexture.image = { width: Math.floor(w * pr), height: Math.floor(h * pr) };
       for (const b of [...this.blur, this.dof, this.glow]) b.setSize(Math.ceil((w * pr) / 2), Math.ceil((h * pr) / 2));
+      // Keep the horizontal view under ~110 degrees so ultrawide screens don't stretch the edges and shrink the centre.
+      this.camera.fov = Math.min(78, 2 * Math.atan(Math.tan(55 * Math.PI / 180) / (w / h)) * 180 / Math.PI);
       for (const c of [this.camera, this.handCamera]) {
         c.aspect = w / h;
         c.updateProjectionMatrix();
