@@ -842,7 +842,22 @@
       }
     }
 
+    /** Drop the painterly filter (the costliest pass) if frames stay slower than ~45 fps for 3 seconds. */
+    watchFrameRate() {
+      const now = performance.now(), ft = this.lastFrame ? (now - this.lastFrame) / 1000 : 0;
+      this.lastFrame = now;
+      if (this.lowFx || ft > 0.5) return; // ignore pauses and tab switches
+      this.slowT = ft > 1 / 45 ? (this.slowT || 0) + ft : 0;
+      if (this.slowT > 3) {
+        this.lowFx = true;
+        const m = this.passComp.m;
+        m.fragmentShader = m.fragmentShader.replace('mix(raw, kuw(t, u, px), paint)', 'raw');
+        m.needsUpdate = true;
+      }
+    }
+
     render(dt, viewer, viewTeam) {
+      this.watchFrameRate();
       // Red faces the other way down the arena, so mirror the sun to keep it behind-left of every player.
       const flip = viewTeam === 1 ? -1 : 1;
       this.sunDir.set(this.sunBase.x * flip, this.sunBase.y, this.sunBase.z * flip);
