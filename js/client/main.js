@@ -115,7 +115,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (state !== 'playing') return;
-    if (['Tab', 'Space', 'KeyW', 'KeyS', 'KeyD'].includes(e.code)) e.preventDefault();
+    if (['Tab', 'Space', 'KeyW', 'KeyS', 'KeyD', 'KeyC', 'ControlLeft', 'ControlRight'].includes(e.code)) e.preventDefault();
     keys.add(e.code);
     const p = game.player;
     if (e.code === 'KeyM') audio.muted = !audio.muted;
@@ -156,6 +156,7 @@
     p.input.strafe = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft');
     p.input.jump = keys.has('Space');
     p.input.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    p.input.crouch = keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight');
     p.input.attack = mouse.left;
     p.input.place = mouse.right;
     p.input.interact = keys.has('KeyE');

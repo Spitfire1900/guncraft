@@ -426,10 +426,16 @@
     buildScenery() {
       const rand = GC.rng(21), G = GC.GROUND + 1;
       const grass = new THREE.MeshLambertMaterial({ color: 0x86a63e });
-      const meadow = new THREE.Mesh(new THREE.BoxGeometry(900, 4, 900), grass);
-      meadow.position.set(W / 2, G - 2.02, L / 2);
-      meadow.receiveShadow = true;
-      this.scene.add(meadow);
+      // Four slabs around the arena, never under it: a slab beneath the blocks shows through as a
+      // green film wherever the ground is opened up (vault stairs, the trench, craters).
+      const R = 450;
+      for (const [x0, x1, z0, z1] of [[W / 2 - R, 0, L / 2 - R, L / 2 + R], [W, W / 2 + R, L / 2 - R, L / 2 + R],
+        [0, W, L / 2 - R, 0], [0, W, L, L / 2 + R]]) {
+        const meadow = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 4, z1 - z0), grass);
+        meadow.position.set((x0 + x1) / 2, G - 2.02, (z0 + z1) / 2);
+        meadow.receiveShadow = true;
+        this.scene.add(meadow);
+      }
       const water = new THREE.MeshPhongMaterial({ color: 0x2f7fc4, shininess: 90, specular: 0xbfe0ff, transparent: true, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       // Side lakes, plus one past each end so both teams look down the arena onto open water.
       for (const [x, z, w, d] of [[W + 70, L / 2, 110, L + 60], [-62, L * 0.35, 90, L * 0.8], [W / 2, L + 80, W + 160, 100], [W / 2, -80, W + 160, 100]]) {
@@ -769,6 +775,8 @@
         if (!av.root.visible) continue;
         av.root.position.set(a.pos.x, a.pos.y, a.pos.z);
         av.root.rotation.y = a.yaw;
+        av.crouch = (av.crouch || 0) + ((a.crouching ? 1 : 0) - (av.crouch || 0)) * Math.min(1, dt * 12);
+        av.root.scale.y = 1 - 0.2 * av.crouch;
         av.head.rotation.x = a.pitch;
         const speed = Math.hypot(a.vel.x, a.vel.z);
         av.phase += dt * speed * 2.2;
@@ -798,7 +806,7 @@
       }
     }
 
-    updatePickups(dt) {
+    updatePickups(dt, viewer) {
       const M = GC.models, live = new Set();
       for (const p of this.game.pickups) {
         live.add(p.id);
@@ -807,7 +815,7 @@
           const group = new THREE.Group();
           const spin = new THREE.Group();
           group.add(spin);
-          let label = null;
+          let label = null, beam = null;
           if (p.type === 'part') {
             const w = WEAPONS[p.weapon];
             const n = w.parts.length;
@@ -832,21 +840,29 @@
             label.position.y = 1.15;
             group.add(label);
             if (n > 2) {
-              const b = this.beam(w.color, n === 4 ? 0.06 : 0.035, n === 4 ? 70 : 8, 0.42);
-              group.add(b);
+              beam = this.beam(w.color, n === 4 ? 0.06 : 0.035, n === 4 ? 70 : 8, 0.42);
+              for (const c of beam.children) c.material.userData.base = c.material.opacity;
+              group.add(beam);
             }
           } else {
             M.box(spin, 0.3, 0.3, 0.3, 0x86603f, -0.06, 0, 0);
             M.box(spin, 0.2, 0.2, 0.2, 0x808084, 0.16, 0.08, 0.05);
           }
           this.scene.add(group);
-          m = { group, spin, label };
+          m = { group, spin, label, beam, owned: false };
           this.pickupMeshes.set(p.id, m);
         }
         m.group.position.set(p.pos.x, p.pos.y, p.pos.z);
         m.spin.position.y = 0.45 + Math.sin(this.game.elapsed * 3 + p.id) * 0.08;
         m.spin.rotation.y += dt * 2;
         if (m.label) m.label.visible = this.camera.position.distanceTo(m.group.position) < 11;
+        // A part the viewer already holds gets a faint, thin beacon; a part they still need stays bright.
+        const owned = !!(viewer && p.type === 'part' && viewer.parts.has(p.weapon + ':' + p.index));
+        if (m.beam && m.owned !== owned) {
+          m.owned = owned;
+          for (const c of m.beam.children) c.material.opacity = c.material.userData.base * (owned ? 0.16 : 1);
+          m.beam.scale.set(owned ? 0.5 : 1, 1, owned ? 0.5 : 1);
+        }
       }
       for (const [id, m] of this.pickupMeshes) {
         if (!live.has(id)) { m.group.traverse((o) => this.release(o)); this.scene.remove(m.group); this.pickupMeshes.delete(id); }
@@ -1042,7 +1058,10 @@
 
     setView(viewer) {
       if (viewer.alive) {
-        this.camera.position.set(viewer.pos.x, viewer.pos.y + 1.62, viewer.pos.z);
+        // Ease the eye down and up as you crouch and stand.
+        const eyeH = viewer.eye().y - viewer.pos.y;
+        this.eyeH = this.eyeH === undefined ? eyeH : this.eyeH + (eyeH - this.eyeH) * 0.25;
+        this.camera.position.set(viewer.pos.x, viewer.pos.y + this.eyeH, viewer.pos.z);
         this.camera.rotation.set(viewer.pitch, viewer.yaw, 0);
       } else {
         // Hover above the body so you can see where your gear fell.
@@ -1132,7 +1151,7 @@
       }
       this.rebuild(4);
       this.updateAvatars(dt, viewer, viewTeam);
-      this.updatePickups(dt);
+      this.updatePickups(dt, viewer);
       this.updateProjectiles();
       this.updateEffects(dt);
       this.updateCube();

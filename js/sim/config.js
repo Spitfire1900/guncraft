@@ -91,7 +91,8 @@
     cubeReset: 8,
     partRespawn: 15,
     dropTtl: 60,
-    deathDrops: 3, // most valuable items left behind on death
+    deathDrops: 4, // parts left behind on death: two per tier, highest tier first
+    partRotate: 120, // seconds a spawner keeps offering the same part
     regenDelay: 6,
     regenRate: 12,
   };

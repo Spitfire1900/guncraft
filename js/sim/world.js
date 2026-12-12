@@ -3,6 +3,20 @@
   'use strict';
   const { W, H, L, B, GROUND: G } = GC;
 
+  // Part spawners, listed for the blue half and mirrored. Each one only ever offers parts of its
+  // own weapon; a mirrored pair shares a unit, so both teams see the same part there. Per weapon:
+  // 2-part 8 spawners, 3-part 6, 4-part 4. Every spot is open ground, the watchtower top (stairs)
+  // or a buried vault (stairs); trees and ruined walls are kept off them.
+  const SPOTS = [
+    ['sword', 23, 4], ['bow', 41, 4], ['bow', 14, 9], ['sword', 50, 9],
+    ['sword', 12, 24], ['bow', 52, 20], ['bow', 27, 24], ['sword', 38, 26],
+    ['hammer', 6, 30], ['crossbow', 58, 31], ['blunderbuss', 21, 35], ['hammer', 43, 37],
+    ['crossbow', 50, 26, G + 6], ['blunderbuss', 32, 28],
+    ['blunderbuss', 8, 16], ['hammer', 56, 15], ['crossbow', 32, 21],
+    ['drill', 10, 38, 3], ['rocket', 53, 42, 3], ['rail', 32, 45], ['rocket', 5, 51], ['drill', 59, 52],
+  ];
+  const nearSpot = (x, z, r) => SPOTS.some(([, sx, sz, fy]) => fy === undefined && Math.abs(sx - x) <= r && Math.abs(sz - z) <= r);
+
   class World {
     /** features: { forts, bunker } from the brick mode, if any. */
     constructor(seed, features = {}) {
@@ -108,6 +122,7 @@
         const th = 3 + Math.floor(rand() * 2);
         // Keep a clearing around the shrine so it stands open under the sky, trees framing it at the sides.
         if (Math.abs(x - 32) < 14 && z > half - 24) continue;
+        if (nearSpot(x, z, 3)) continue; // no spawner up in a canopy
         if ((x + z) % 3 === 0) {
           // Pine: a tall trunk wrapped in tapering tiers of needles.
           const top = y + th + 4;
@@ -139,7 +154,8 @@
           const bx = along ? x + j : x, bz = along ? z : z + j;
           if (Math.abs(bx - 32) < 3) continue;
           const y = this.surface(bx, bz) + 1;
-          fill(bx, y, bz, bx, y + (rand() < 0.3 ? 0 : 1 + Math.floor(rand() * 2)), bz, id);
+          const top = y + (rand() < 0.3 ? 0 : 1 + Math.floor(rand() * 2));
+          if (!nearSpot(bx, bz, 1)) fill(bx, y, bz, bx, top, bz, id);
         }
       }
 
@@ -159,8 +175,8 @@
         fill(x, G - 2, z, x, G - 2, z + 1, B.SAND);
       }
 
-      // Buried vaults holding top-tier parts. One has a shaft, one must be dug into.
-      for (const [vx, vz, shaft] of [[10, 38, true], [53, 42, false]]) {
+      // Buried vaults holding top-tier parts, each reached by a staircase.
+      for (const [vx, vz, shaft] of [[10, 38, true], [53, 42, true]]) {
         fill(vx - 3, 2, vz - 3, vx + 3, 6, vz + 3, B.BRICK);
         fill(vx - 2, 3, vz - 2, vx + 2, 5, vz + 2, B.AIR);
         if (shaft) {
@@ -223,21 +239,17 @@
         }
       }
 
-      // Part spawners, listed for the blue half and mirrored.
-      const spots = [
-        [2, 23, 4], [2, 41, 4], [2, 14, 9], [2, 50, 9], [2, 12, 24], [2, 52, 20], [2, 27, 24], [2, 38, 26],
-        [3, 6, 30], [3, 58, 31], [3, 21, 35], [3, 43, 37], [3, 50, 26, G + 6], [3, 32, 28],
-        [4, 10, 38, 3], [4, 53, 42, 3], [4, 32, 45], [4, 5, 51], [4, 59, 52],
-      ];
-      for (const [tier, x, z, fixedY] of spots) {
+      const spot = (weapon, x, y, z, unit) =>
+        this.spawnerSpots.push({ weapon, tier: GC.WEAPONS[weapon].parts.length, unit, x: x + 0.5, y, z: z + 0.5 });
+      SPOTS.forEach(([weapon, x, z, fixedY], unit) => {
         for (const mirrored of [false, true]) {
           const sz = mirrored ? L - 1 - z : z;
           const y = fixedY !== undefined ? fixedY : this.surface(x, z) + 1;
           if (fixedY === undefined) fill(x, y, sz, x, y + 2, sz, B.AIR);
-          this.spawnerSpots.push({ tier, x: x + 0.5, y, z: sz + 0.5 });
+          spot(weapon, x, y, sz, unit);
         }
-      }
-      for (const x of [23, 41]) this.spawnerSpots.push({ tier: 4, x: x + 0.5, y: G + 1, z: half });
+      });
+      for (const x of [23, 41]) spot('rail', x, G + 1, half - 0.5, SPOTS.length + (x > 32 ? 1 : 0));
     }
 
     /** Voxel DDA. dir must be normalised. */

@@ -54,7 +54,7 @@
         t.walked += moved;
         if (t.walked < (sprint ? 2.3 : 2)) continue;
         t.walked = 0;
-        report({ actor: a, kind: 'step', block: this.ground(game.world, p), strength: sprint ? 1.25 : 0.8 });
+        report({ actor: a, kind: 'step', block: this.ground(game.world, p), strength: sprint ? 1.25 : a.crouching ? 0.3 : 0.8 });
       }
     }
   }

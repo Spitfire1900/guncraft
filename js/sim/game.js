@@ -4,8 +4,10 @@
   const { W, L, B, WEAPONS, RULES, clamp } = GC;
 
   const HALF = 0.3, HEIGHT = 1.8, EYE = 1.62, GRAVITY = 28, JUMP = 8.7;
+  // Crouching: a lower eye, a smaller target, slow careful steps that never walk off a ledge.
+  const CROUCH = { eye: 1.27, height: 1.45, head: 1.05, speed: 1.9 };
   const REACH = 5;
-  GC.ACTOR = { HALF, HEIGHT, EYE };
+  GC.ACTOR = { HALF, HEIGHT, EYE, CROUCH };
 
   const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   GC.dist3 = dist3;
@@ -61,9 +63,13 @@
       this.mining = null;
       this.channel = null;
       this.lastDrop = null;
-      this.input = { forward: 0, strafe: 0, jump: false, sprint: false, attack: false, place: false, interact: false, mineCell: null };
+      this.crouching = false;
+      this.input = { forward: 0, strafe: 0, jump: false, sprint: false, crouch: false, attack: false, place: false, interact: false, mineCell: null };
     }
-    eye() { return { x: this.pos.x, y: this.pos.y + EYE, z: this.pos.z }; }
+    eye() { return { x: this.pos.x, y: this.pos.y + (this.crouching ? CROUCH.eye : EYE), z: this.pos.z }; }
+    /** Height of the body you can hit, and where the head starts. */
+    tall() { return this.crouching ? CROUCH.height : HEIGHT; }
+    headY() { return this.pos.y + (this.crouching ? CROUCH.head : 1.4); }
     center() { return { x: this.pos.x, y: this.pos.y + 0.9, z: this.pos.z }; }
     has(weapon) { return WEAPONS[weapon].parts.every((_, i) => this.parts.has(weapon + ':' + i)); }
     partCount(weapon) { return WEAPONS[weapon].parts.reduce((n, _, i) => n + (this.parts.has(weapon + ':' + i) ? 1 : 0), 0); }
@@ -98,8 +104,10 @@
       this.winner = null;
       this.score = [0, 0];
       this.cube = { state: 'home', pos: { ...this.world.cubeHome }, carrier: null, team: null, fuse: 0, timer: 0 };
-      this.spawners = this.world.spawnerSpots.map((s) => ({ ...s, pickup: null, wait: 0 }));
-      for (const s of this.spawners) this.fillSpawner(s);
+      this.spawners = this.world.spawnerSpots.map((s) => ({ ...s, pickup: null, wait: 0, index: 0 }));
+      this.partEpoch = -1;
+      this.partBase = {};
+      this.rotateParts();
 
       const levels = Object.keys(GC.DIFFICULTY);
       const pick = (d) => (d === 'mixed' ? levels[Math.floor(this.rand() * levels.length)] : d);
@@ -135,17 +143,37 @@
 
     // ---------------------------------------------------------------- parts
 
-    fillSpawner(s) {
-      const kinds = [];
-      for (const w of GC.WEAPON_ORDER) {
-        if (WEAPONS[w].parts.length !== s.tier) continue;
-        WEAPONS[w].parts.forEach((_, i) => kinds.push({ weapon: w, index: i }));
+    /**
+     * Every spawner always offers parts of its own weapon, and keeps offering the same part until
+     * the next rotation (RULES.partRotate seconds), so camping one spot never completes a weapon.
+     * At each rotation every spawner switches to a different part. A weapon's spawners show
+     * different parts from each other, and a mirrored pair shows the same part to both teams.
+     */
+    rotateParts() {
+      this.partEpoch = Math.floor(this.elapsed / RULES.partRotate);
+      for (const weapon of GC.WEAPON_ORDER) {
+        const n = WEAPONS[weapon].parts.length;
+        if (!n) continue;
+        const prev = this.partBase[weapon];
+        this.partBase[weapon] = prev === undefined ? Math.floor(this.rand() * n) : (prev + 1 + Math.floor(this.rand() * (n - 1))) % n;
       }
-      // Favour whichever part is currently rarest so recipes stay completable.
-      const count = (k) => this.pickups.filter((p) => p.type === 'part' && p.weapon === k.weapon && p.index === k.index).length;
-      const scored = kinds.map((k) => ({ k, v: count(k) + this.rand() * 0.9 })).sort((a, b) => a.v - b.v);
-      const k = scored[0].k;
-      s.pickup = this.addPickup({ type: 'part', weapon: k.weapon, index: k.index, pos: { x: s.x, y: s.y, z: s.z }, spawner: s });
+      const units = {};
+      for (const s of this.spawners) {
+        const list = (units[s.weapon] = units[s.weapon] || []);
+        if (!list.includes(s.unit)) list.push(s.unit);
+        const index = (this.partBase[s.weapon] + list.indexOf(s.unit)) % s.tier;
+        if (index === s.index && s.pickup) continue;
+        s.index = index;
+        if (s.pickup) { // swap the part waiting there for the new one
+          this.pickups.splice(this.pickups.indexOf(s.pickup), 1);
+          s.pickup = null;
+          this.fillSpawner(s);
+        } else if (this.partEpoch === 0) this.fillSpawner(s);
+      }
+    }
+
+    fillSpawner(s) {
+      s.pickup = this.addPickup({ type: 'part', weapon: s.weapon, index: s.index, pos: { x: s.x, y: s.y, z: s.z }, spawner: s });
     }
 
     addPickup(p) {
@@ -197,6 +225,7 @@
     }
 
     updatePickups(dt) {
+      if (Math.floor(this.elapsed / RULES.partRotate) !== this.partEpoch) this.rotateParts();
       for (const s of this.spawners) {
         if (!s.pickup && (s.wait -= dt) <= 0) this.fillSpawner(s);
       }
@@ -228,30 +257,59 @@
     }
 
     /**
-     * The most valuable items hit the ground and the rest is destroyed. Parts of higher-tier
-     * weapons are worth most, then parts of finished weapons; block stacks come last.
+     * Up to RULES.deathDrops parts hit the ground and the rest is destroyed. Drops come in pairs
+     * from one weapon, highest tier first, at most two parts per tier: a random 4-part weapon
+     * gives two parts, then a 3-part weapon two, then a 2-part weapon. Only when the lower tiers
+     * run out does a tier give more than two. Block stacks, biggest first, fill any slots left.
      */
     dropInventory(a) {
-      const items = [...a.parts].map((key) => {
+      const shuffle = (list) => {
+        for (let i = list.length - 1; i > 0; i--) {
+          const j = Math.floor(this.rand() * (i + 1));
+          [list[i], list[j]] = [list[j], list[i]];
+        }
+        return list;
+      };
+      const tiers = { 2: [], 3: [], 4: [] }; // per tier: { weapon, left: [part indices, shuffled] }
+      for (const key of a.parts) {
         const [weapon, index] = key.split(':');
-        const value = WEAPONS[weapon].parts.length * 100 + (a.has(weapon) ? 50 : 0) + a.partCount(weapon) * 10 +
-          GC.WEAPON_ORDER.indexOf(weapon);
-        return { weapon, index: +index, value };
-      });
-      for (const m of GC.MATERIALS) if (a.blocks[m]) items.push({ material: m, count: a.blocks[m], value: a.blocks[m] / 100 });
-      items.sort((p, q) => q.value - p.value);
+        const list = tiers[WEAPONS[weapon].parts.length];
+        let group = list.find((g) => g.weapon === weapon);
+        if (!group) list.push((group = { weapon, left: [] }));
+        group.left.push(+index);
+      }
+      for (const list of Object.values(tiers)) for (const g of list) shuffle(g.left);
+
+      const items = [];
+      const take = (tier, max) => {
+        for (let n = 0; n < max && items.length < RULES.deathDrops;) {
+          const groups = tiers[tier].filter((g) => g.left.length);
+          if (!groups.length) return;
+          const want = Math.min(2, max - n, RULES.deathDrops - items.length);
+          const pairs = groups.filter((g) => g.left.length >= want);
+          const pool = pairs.length ? pairs : groups;
+          const g = pool[Math.floor(this.rand() * pool.length)];
+          for (let k = Math.min(want, g.left.length); k > 0; k--, n++) items.push({ weapon: g.weapon, index: g.left.pop() });
+        }
+      };
+      for (const tier of [4, 3, 2]) take(tier, 2);
+      for (const tier of [4, 3, 2]) take(tier, Infinity); // too few parts elsewhere: more of one tier
+      const stacks = GC.MATERIALS.filter((m) => a.blocks[m]).map((m) => ({ material: m, count: a.blocks[m] }))
+        .sort((p, q) => q.count - p.count);
+      const total = a.parts.size + stacks.length;
+      items.push(...stacks.slice(0, Math.max(0, RULES.deathDrops - items.length)));
 
       const scatter = () => {
         const x = a.pos.x + (this.rand() - 0.5) * 2, z = a.pos.z + (this.rand() - 0.5) * 2;
         const y = a.pos.y + 0.5;
         return this.world.solid(Math.floor(x), Math.floor(y), Math.floor(z)) ? { x: a.pos.x, y, z: a.pos.z } : { x, y, z };
       };
-      const dropped = items.slice(0, RULES.deathDrops);
+      const dropped = items;
       for (const it of dropped) {
         if (it.weapon) this.addPickup({ type: 'part', weapon: it.weapon, index: it.index, pos: scatter() });
         else this.addPickup({ type: 'blocks', blocks: { dirt: 0, stone: 0, planks: 0, [it.material]: it.count }, pos: scatter() });
       }
-      return { dropped, destroyed: items.length - dropped.length };
+      return { dropped, destroyed: total - dropped.length };
     }
 
     // ---------------------------------------------------------------- combat
@@ -293,7 +351,7 @@
         if (a === shooter || !a.alive || a.team === shooter.team) continue;
         const t = rayBox(origin, dir,
           { x: a.pos.x - HALF - 0.08, y: a.pos.y, z: a.pos.z - HALF - 0.08 },
-          { x: a.pos.x + HALF + 0.08, y: a.pos.y + HEIGHT + 0.05, z: a.pos.z + HALF + 0.08 }, maxDist);
+          { x: a.pos.x + HALF + 0.08, y: a.pos.y + a.tall() + 0.05, z: a.pos.z + HALF + 0.08 }, maxDist);
         if (t !== null && (!best || t < best.dist)) best = { actor: a, dist: t };
       }
       return best;
@@ -336,7 +394,7 @@
             const at = { x: p.pos.x - d.x * 0.2, y: p.pos.y - d.y * 0.2, z: p.pos.z - d.z * 0.2 };
             this.explode(at, w.splash, w.blast, w.dmg, p.owner, p.type);
           } else if (hit) {
-            const head = p.pos.y > hit.actor.pos.y + 1.4;
+            const head = p.pos.y > hit.actor.headY();
             this.damage(hit.actor, w.dmg * (head ? w.head : 1), p.owner, p.type);
           } else if (wall) this.emit('impact', { pos: { ...p.pos }, block: wall.id, weapon: p.type, by: p.owner.id });
           this.projectiles.splice(i, 1);
@@ -535,8 +593,10 @@
     move(a, dt) {
       const inp = a.input;
       const carrying = this.cube.carrier === a;
+      a.crouching = !!inp.crouch;
       let speed = inp.sprint && !carrying && inp.forward > 0 ? 6.6 : 4.8;
       if (carrying) speed = inp.sprint && inp.forward > 0 ? 5.6 : 4.8;
+      if (a.crouching) speed = CROUCH.speed;
       if (a.channel) speed = 0;
       const len = Math.max(1, Math.hypot(inp.forward, inp.strafe));
       const f = inp.forward / len, s = inp.strafe / len;
@@ -552,9 +612,17 @@
       const steps = Math.max(1, Math.ceil(Math.max(Math.abs(a.vel.x), Math.abs(a.vel.y), Math.abs(a.vel.z)) * dt / 0.3));
       const h = dt / steps;
       const p = a.pos;
+      // Crouched on the ground, a step that would leave nothing underfoot is refused.
+      const edgeGuard = a.crouching && a.onGround;
+      const footing = (x, z) => {
+        const y = Math.floor(p.y - 0.05), r = HALF - 0.02;
+        return [[-r, -r], [r, -r], [-r, r], [r, r]].some(([dx, dz]) => this.world.solid(Math.floor(x + dx), y, Math.floor(z + dz)));
+      };
       a.onGround = false;
       for (let i = 0; i < steps; i++) {
-        const nx = p.x + a.vel.x * h;
+        let nx = p.x + a.vel.x * h;
+        if (edgeGuard && !footing(nx, p.z)) { nx = p.x; a.vel.x = 0; }
+        if (edgeGuard) { const nz = p.z + a.vel.z * h; if (!footing(nx, nz)) a.vel.z = 0; }
         if (this.collides(nx, p.y, p.z)) {
           p.x = a.vel.x > 0 ? Math.floor(nx + HALF) - HALF - 1e-4 : Math.floor(nx - HALF) + 1 + HALF + 1e-4;
           a.vel.x = 0;

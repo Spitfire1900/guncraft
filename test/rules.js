@@ -33,7 +33,7 @@ const tests = {
       assert(tier.some((w) => w.kind === 'melee') && tier.some((w) => w.kind === 'ranged'), 'tier ' + n);
     }
   },
-  'death drops the 3 most valuable items and respawns with a pickaxe'() {
+  'death drops a pair from each of the top two tiers and respawns with a pickaxe'() {
     const g = fresh(), p = g.player;
     give(p, 'sword');
     give(p, 'rocket');
@@ -41,18 +41,95 @@ const tests = {
     p.protectT = 0;
     p.pos = { x: 5.5, y: 14, z: 40.5 }; // away from spawn, so the drops aren't re-collected
     g.damage(p, 999, g.actors[5], 'sword');
-    assert.strictEqual(g.pickups.length, 3);
-    assert(g.pickups.every((i) => i.weapon === 'rocket'));
+    assert.deepStrictEqual(g.pickups.map((i) => i.weapon).sort(), ['rocket', 'rocket', 'sword', 'sword']);
     run(g, GC.RULES.respawn + 0.5);
     assert(p.alive && p.parts.size === 0 && p.blockCount() === 0);
   },
-  'blocks drop only when there are fewer than 3 parts'() {
+  'drops: one 2-, one 3- and two 4-part weapons give two of a random 4-part weapon and two of the 3-part'() {
+    const g = fresh(), p = g.player, seen = new Set();
+    give(p, 'sword'); give(p, 'crossbow'); give(p, 'rocket'); give(p, 'rail');
+    for (let i = 0; i < 20; i++) {
+      g.pickups.length = 0;
+      g.dropInventory(p);
+      const w = g.pickups.map((it) => it.weapon).sort();
+      assert.strictEqual(w.length, 4);
+      assert.deepStrictEqual(w.slice(0, 2), ['crossbow', 'crossbow']);
+      assert(w[2] === w[3] && ['rocket', 'rail'].includes(w[2]), w.join());
+      assert.strictEqual(new Set(g.pickups.map((it) => it.weapon + it.index)).size, 4);
+      seen.add(w[2]);
+    }
+    assert.strictEqual(seen.size, 2, 'the 4-part weapon is picked at random');
+  },
+  'drops: one 2- and one 3-part weapon give two of the 3-part and all of the 2-part'() {
+    const g = fresh(), p = g.player;
+    give(p, 'bow'); give(p, 'hammer');
+    g.dropInventory(p);
+    assert.deepStrictEqual(g.pickups.map((it) => it.weapon).sort(), ['bow', 'bow', 'hammer', 'hammer']);
+  },
+  'drops: with only 4-part parts, up to four of them drop'() {
+    const g = fresh(), p = g.player;
+    give(p, 'drill');
+    p.parts.add('rail:0');
+    g.dropInventory(p);
+    const w = g.pickups.map((it) => it.weapon);
+    assert.strictEqual(w.length, 4);
+    assert(w.filter((x) => x === 'drill').length >= 3);
+  },
+  'blocks drop only when there are fewer than 4 parts'() {
     const g = fresh(), p = g.player;
     p.parts.add('bow:0');
     p.blocks.stone = 9;
     p.protectT = 0;
     g.damage(p, 999, null, 'fall');
     assert.deepStrictEqual(g.pickups.map((i) => i.type).sort(), ['blocks', 'part']);
+  },
+  'each spawner keeps its weapon and part, changing part only every 2 minutes'() {
+    const g = new GC.Game({ seed: 7, humanPlayer: false });
+    g.brains.length = 0;
+    const per = {};
+    for (const s of g.spawners) per[s.weapon] = (per[s.weapon] || 0) + 1;
+    assert.deepStrictEqual(per, { sword: 8, bow: 8, hammer: 6, crossbow: 6, blunderbuss: 6, drill: 4, rocket: 4, rail: 4 });
+    const shown = () => g.spawners.map((s) => s.pickup && s.pickup.weapon + ':' + s.pickup.index);
+    assert(g.spawners.every((s) => s.pickup && s.pickup.weapon === s.weapon));
+    // Mirrored spawners show both teams the same part; a weapon's spawners show different parts.
+    for (const w of ['hammer', 'crossbow', 'blunderbuss', 'rail']) {
+      const units = new Map();
+      for (const s of g.spawners.filter((s) => s.weapon === w)) {
+        if (units.has(s.unit)) assert.strictEqual(units.get(s.unit), s.index);
+        units.set(s.unit, s.index);
+      }
+      assert.strictEqual(new Set(units.values()).size, units.size, w);
+    }
+    const first = shown();
+    // Take a part: it comes back the same part.
+    const s0 = g.spawners.find((s) => s.weapon === 'crossbow');
+    g.pickups.splice(g.pickups.indexOf(s0.pickup), 1);
+    s0.pickup = null;
+    s0.wait = 1;
+    run(g, 2);
+    assert.deepStrictEqual(shown(), first);
+    run(g, GC.RULES.partRotate - 1.5);
+    const later = shown();
+    assert(g.spawners.every((s, i) => later[i] !== first[i] && s.pickup.weapon === s.weapon), 'every spawner rotated');
+  },
+  'crouching lowers the eye, slows you and stops you walking off a ledge'() {
+    const g = fresh(), p = g.player;
+    run(g, 0.5);
+    // Stand on a lone pillar so every direction is a ledge.
+    const x = 6, z = 40, top = g.world.surface(x, z) + 4;
+    g.world.set(x, top, z, B.STONE);
+    p.pos = { x: x + 0.5, y: top + 1, z: z + 0.5 };
+    p.vel = { x: 0, y: 0, z: 0 };
+    p.input.crouch = true;
+    run(g, 0.3);
+    assert(p.eye().y - p.pos.y < GC.ACTOR.EYE - 0.3);
+    p.input.forward = 1;
+    run(g, 2);
+    // You may lean out over the edge by up to half your width, but never step off.
+    assert(Math.abs(p.pos.x - x - 0.5) < 0.85 && Math.abs(p.pos.z - z - 0.5) < 0.85 && p.pos.y >= top + 1 - 1e-3, 'stayed on the pillar');
+    p.input.crouch = false;
+    run(g, 1.5);
+    assert(p.pos.y < top, 'walks off once standing');
   },
   'pickaxe digs a block over time and collects it'() {
     const g = fresh(), p = g.player;

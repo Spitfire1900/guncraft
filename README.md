@@ -26,7 +26,8 @@ Or open `index.html` from a local copy. There is no build step or install, and i
 
 - You always spawn with just a pickaxe.
 - Weapons are assembled from 2, 3 or 4 parts. More parts means more power.
-- On death your 3 most valuable items drop. Everything else is destroyed.
+- On death up to 4 parts drop, in pairs from one weapon, highest tier first and at most two per tier (a tier gives more only when the others run out). Everything else is destroyed.
+- Each part spawner always offers parts of the same weapon, and the part it shows changes every 2 minutes. A beacon is faint when you already hold that part.
 - Take the cube to the enemy target pad, hold E to plant, then keep it from being defused.
 - 20 minutes, first to 3 detonations (configurable). A tie goes to 5 minutes of sudden death.
 
