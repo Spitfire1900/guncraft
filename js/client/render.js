@@ -30,12 +30,12 @@
 
       this.atlas = M.makeAtlas();
       const tex = new THREE.CanvasTexture(this.atlas);
-      tex.magFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.NearestFilter;
       tex.minFilter = THREE.LinearFilter;
       tex.generateMipmaps = false;
       this.chunkMat = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true });
       // Grass tufts and flowers: cut-out cross quads sharing the block atlas.
-      this.decorMat = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
+      this.decorMat = new THREE.MeshLambertMaterial({ map: tex, color: 0xfff0ea, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
       this.beamTex = this.makeBeamTexture();
 
       this.camera = new THREE.PerspectiveCamera(78, 1, 0.08, 500);
@@ -86,13 +86,14 @@
         + ' vec3 kuw(sampler2D t, vec2 uv, vec2 px){ float v0, v1, v2, v3;'
         + ' vec3 a = kq(t, uv, vec2(-1.0, -1.0), px, v0), b = kq(t, uv, vec2(1.0, -1.0), px, v1), c = kq(t, uv, vec2(-1.0, 1.0), px, v2), d = kq(t, uv, vec2(1.0, 1.0), px, v3);'
         + ' vec3 r = a; float bv = v0; if (v1 < bv) { bv = v1; r = b; } if (v2 < bv) { bv = v2; r = c; } if (v3 < bv) { r = d; } return r; }';
-      this.passComp = quad('uniform sampler2D t; uniform sampler2D b; uniform sampler2D z; uniform sampler2D f; uniform vec2 px; uniform float paint; uniform float sharp;' + KUW + ' void main(){ vec3 raw = texture2D(t,u).rgb; vec3 c = mix(raw, kuw(t, u, px), paint);'
+      this.passComp = quad('uniform sampler2D t; uniform sampler2D b; uniform sampler2D z; uniform sampler2D f; uniform vec2 px; uniform float paint; uniform float sharp;' + KUW + ' void main(){ float ld0 = 0.08 / max(1.0 - texture2D(z,u).r * (1.0 - 0.08 / 500.0), 0.0001); vec3 raw = texture2D(t,u).rgb;'
+        + ' vec3 c = mix(raw, kuw(t, u, px), paint * smoothstep(1.5, 7.0, ld0));'
         + ' vec3 nb = (texture2D(t, u + vec2(px.x, 0.0)).rgb + texture2D(t, u - vec2(px.x, 0.0)).rgb + texture2D(t, u + vec2(0.0, px.y)).rgb + texture2D(t, u - vec2(0.0, px.y)).rgb) * 0.25;'
         + ' c = max(c + (raw - nb) * sharp, 0.0); vec3 g = texture2D(b,u).rgb;'
         + ' float dz = texture2D(z,u).r; float ld = 0.08 / max(1.0 - dz * (1.0 - 0.08 / 500.0), 0.0001);'
-        + ' float far = smoothstep(55.0, 160.0, ld) * 0.55; float near = (1.0 - smoothstep(0.3, 1.2, ld)) * 0.25; c = mix(c, texture2D(f,u).rgb, max(far, near));'
-        + ' c += g * 0.7; c *= 1.05; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
-        + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 0.9); c *= vec3(1.04, 1.0, 0.94); c += (fract(sin(dot(u, vec2(12.9898,78.233))) * 43758.5453) - 0.5) * 0.025; gl_FragColor = vec4(c, 1.0); }',
+        + ' float far = smoothstep(70.0, 200.0, ld) * 0.25; float near = 0.0; c = mix(c, texture2D(f,u).rgb, max(far, near));'
+        + ' c += g * 0.7; float skyM = step(0.99999, dz); vec3 pre = c; c *= 1.05; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); c = mix(c, pre, skyM); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
+        + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 0.9); c *= mix(vec3(1.04, 1.0, 0.94), vec3(1.0), skyM); c += (fract(sin(dot(u, vec2(12.9898,78.233))) * 43758.5453) - 0.5) * 0.025; gl_FragColor = vec4(c, 1.0); }',
         { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() }, paint: { value: 0.85 }, sharp: { value: 2.0 } });
     }
 
@@ -149,7 +150,7 @@
       this.game = game;
       if (this.scene) this.scene.traverse((o) => this.release(o));
       this.scene = new THREE.Scene();
-      const haze = 0xa9cfee;
+      const haze = 0xb8d0f4;
       this.scene.fog = new THREE.Fog(haze, 28, 230);
       this.scene.add(new THREE.HemisphereLight(0xbfd6f2, 0x9a8a6a, 1.55));
       this.sunBase = new THREE.Vector3(-0.7, 0.68, -0.3).normalize();
@@ -263,9 +264,11 @@
         fragmentShader: `varying vec3 d; uniform vec3 sun; uniform vec3 haze;
           void main(){
             float h = clamp(d.y, 0.0, 1.0);
-            vec3 col = mix(haze * 0.82, vec3(0.06, 0.26, 0.78), pow(h, 0.45));
+            vec3 col = mix(vec3(0.8, 0.87, 0.97), vec3(0.36, 0.56, 0.96), pow(h, 0.5));
             float s = max(dot(normalize(d), normalize(sun)), 0.0);
             col += vec3(1.0, 0.82, 0.55) * (pow(s, 6.0) * 0.35 + pow(s, 400.0) * 3.0);
+            vec2 sh = normalize(sun.xz), dh = normalize(d.xz + 1e-5);
+            col += vec3(1.0, 0.86, 0.62) * pow(max(dot(dh, sh), 0.0), 3.0) * 0.32 * (1.0 - h) * (1.0 - h);
             if (d.y < 0.0) col = haze;
             gl_FragColor = vec4(col, 1.0);
           }`,
@@ -281,38 +284,38 @@
       const cloudTex = [];
       for (let v = 0; v < 4; v++) {
         const c = document.createElement('canvas');
-        c.width = 256;
-        c.height = 128;
+        c.width = 512;
+        c.height = 256;
         const ctx = c.getContext('2d');
-        const blobs = 9 + Math.floor(rand() * 6);
-        for (let pass = 0; pass < 2; pass++)
-          for (let i = 0; i < blobs; i++) {
-            const t = i / (blobs - 1), x = 40 + t * 176 + (rand() - 0.5) * 20;
-            const y = 78 - Math.sin(t * Math.PI) * (26 + rand() * 18) - pass * 6;
-            const r = 22 + Math.sin(t * Math.PI) * 26 + rand() * 10 - pass * 6;
-            const g = ctx.createRadialGradient(x - r * 0.25, y - r * 0.35, r * 0.1, x, y, r);
-            if (pass === 0) {
-              g.addColorStop(0, 'rgba(214,224,238,0.9)');
-              g.addColorStop(1, 'rgba(200,212,230,0)');
-            } else {
-              g.addColorStop(0, 'rgba(255,255,255,0.95)');
-              g.addColorStop(0.6, 'rgba(250,251,255,0.6)');
-              g.addColorStop(1, 'rgba(255,255,255,0)');
-            }
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, Math.PI * 2);
-            ctx.fill();
-          }
+        const lobes = [];
+        const n = 26 + Math.floor(rand() * 12);
+        for (let i = 0; i < n; i++) {
+          const t = rand(), arch = Math.sin(t * Math.PI);
+          lobes.push([70 + t * 372, 176 - arch * (60 + rand() * 50) + rand() * 20, 14 + arch * 34 + rand() * 16]);
+        }
+        const blob = (x, y, r, inner, outer) => {
+          const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.4, r * 0.05, x, y, r);
+          g.addColorStop(0, inner);
+          g.addColorStop(0.75, outer);
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        };
+        for (const [x, y, r] of lobes) blob(x, y + r * 0.35, r * 1.05, 'rgba(196,208,228,0.9)', 'rgba(186,200,222,0.55)'); // shaded base
+        for (const [x, y, r] of lobes) blob(x, y, r * 0.9, 'rgba(255,255,255,1)', 'rgba(244,247,252,0.7)');            // lit body
+        for (const [x, y, r] of lobes) for (let k = 0; k < 3; k++)                                                  // crisp crowns
+          blob(x + (rand() - 0.5) * r, y - r * (0.35 + rand() * 0.35), r * (0.18 + rand() * 0.2), 'rgba(255,255,255,1)', 'rgba(255,255,255,0.8)');
         const tex = new THREE.CanvasTexture(c);
         cloudTex.push(tex);
       }
-      for (let i = 0; i < 34; i++) {
+      for (let i = 0; i < 110; i++) {
         const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex[i % 4], transparent: true, depthWrite: false, fog: false, opacity: 0.95 }));
-        const w = 50 + rand() * 60;
+        const d = 140 + rand() * 240, w = (16 + rand() * 34) * (d / 220);
         m.scale.set(w, w / 2, 1);
-        const a2 = rand() * Math.PI * 2, d = 120 + rand() * 230;
-        m.position.set(W / 2 + Math.cos(a2) * d, 55 + rand() * 45, L / 2 + Math.sin(a2) * d);
+        const a2 = rand() * Math.PI * 2;
+        m.position.set(W / 2 + Math.cos(a2) * d, 28 + rand() * 60 * (d / 300), L / 2 + Math.sin(a2) * d);
         this.clouds.add(m);
       }
       this.scene.add(this.clouds);
@@ -851,7 +854,7 @@
       if (this.slowT > 3) {
         this.lowFx = true;
         const m = this.passComp.m;
-        m.fragmentShader = m.fragmentShader.replace('mix(raw, kuw(t, u, px), paint)', 'raw');
+        m.fragmentShader = m.fragmentShader.replace('kuw(t, u, px)', 'raw');
         m.needsUpdate = true;
       }
     }

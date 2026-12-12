@@ -79,7 +79,7 @@
     };
     const grassAt = (x, y, s) => {
       const n = fbm(x, y, s);
-      let c = mix([62, 106, 30], [132, 170, 54], n);
+      let c = mix([78, 102, 32], [150, 162, 56], n);
       // Short blade strokes in a few lengths and tones.
       const b = hh(x >> 1, 0, s + 5), len = 6 + Math.floor(hh(x >> 1, 1, s) * 10), yy = Math.floor(hh(x >> 1, 2, s) * HI);
       const dy = (y - yy + HI) % HI;
