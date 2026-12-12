@@ -1,7 +1,7 @@
 // Procedural textures and box models: no image assets needed.
 (function (GC) {
   'use strict';
-  const TILES = 29, PX = 16, HI = 64;
+  const TILES = 30, PX = 16, HI = 64;
 
   // [top, side, bottom] atlas tile for each block id.
   const FACES = [null, [0, 1, 2], [2, 2, 2], [3, 3, 3], [5, 4, 5], [6, 6, 6], [7, 7, 7], [8, 8, 8],
@@ -186,6 +186,18 @@
       ctx.beginPath();
       ctx.ellipse(tile0(28) + x, y, 5.5 + hh(i, 4, 70) * 3.5, 3 + hh(i, 5, 70) * 2, hh(i, 6, 70) * 3.14, 0, 7);
       ctx.fill();
+    }
+    // Boulder sprite: a lumpy shaded stone with lit top and moss.
+    clearTile(29);
+    {
+      const ox = tile0(29), g = ctx.createRadialGradient(ox + 26, 36, 4, ox + 32, 46, 30);
+      g.addColorStop(0, '#b8b2a6'); g.addColorStop(0.6, '#837d74'); g.addColorStop(1, '#4e4a44');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(ox + 32, 48, 27, 15, 0, Math.PI, 0); ctx.fill();
+      ctx.fillRect(ox + 5, 48, 54, 16);
+      ctx.fillStyle = 'rgba(70,118,44,0.85)';
+      for (let i = 0; i < 14; i++) { ctx.beginPath(); ctx.ellipse(ox + 14 + hh(i, 1, 80) * 36, 36 + hh(i, 2, 80) * 8, 5, 2.6, 0, 0, 7); ctx.fill(); }
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(ox, 60, 64, 4);
     }
     // Rough-cut stone blocks: two courses of chunky, individually bevelled and chipped stones.
     put(9, (x, y) => {

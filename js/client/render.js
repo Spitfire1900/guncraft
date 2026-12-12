@@ -432,6 +432,21 @@
       return { g, decor };
     }
 
+    /** One upright cross of two cards using atlas tile `tile` (rocks). */
+    addCard(cx, y, cz, tile, size, hgt, yaw, pos, uv, col, nor, index) {
+      const M = GC.models;
+      for (const a of [yaw, yaw + Math.PI / 2]) {
+        const base = pos.length / 3, hx = Math.cos(a) * size / 2, hz = Math.sin(a) * size / 2;
+        for (const [sx, top] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
+          pos.push(cx + sx * hx, y + top * hgt * size * 0.7, cz + sx * hz);
+          uv.push((tile + 0.01 + (sx > 0 ? 0.98 : 0)) / M.TILES, 0.01 + top * 0.98);
+          col.push(1, 1, 1);
+          nor.push(0, 1, 0);
+        }
+        index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+
     /** Fluffy foliage: three randomly oriented leaf cards over a leaf block. */
     addLeaves(x, y, z, pos, uv, col, nor, index) {
       const M = GC.models;
@@ -458,6 +473,8 @@
       let h = (Math.imul(x, 73856093) ^ Math.imul(z, 83492791) ^ Math.imul(y, 19349663)) >>> 0;
       h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
       const r = (h & 1023) / 1024, r2 = ((h >>> 10) & 1023) / 1024, r3 = ((h >>> 20) & 1023) / 1024;
+      if (r > 0.985) return this.addCard(x + 0.5, y, z + 0.5, 29, 1.1 + r3 * 0.8, 0.85, r2 * Math.PI, pos, uv, col, nor, index);
+      if (r > 0.95) { for (let k = 0; k < 3; k++) this.addLeaves(x, y - 0.2, z, pos, uv, col, nor, index); return; }
       if (r > 0.9) return;
       const flower = r > 0.8;
       const tile = flower ? 23 + Math.floor(r2 * 4) : 22;
