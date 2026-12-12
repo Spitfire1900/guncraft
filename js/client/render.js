@@ -78,12 +78,20 @@
       this.passBright = quad('uniform sampler2D t; void main(){ vec3 c = texture2D(t,u).rgb; float l = max(c.r,max(c.g,c.b)); gl_FragColor = vec4(c * smoothstep(1.05, 1.9, l), 1.0); }', { t: { value: null } });
       this.passBlur = quad('uniform sampler2D t; uniform vec2 d; void main(){ vec3 c = texture2D(t,u).rgb*0.227; c += (texture2D(t,u+d*1.38).rgb+texture2D(t,u-d*1.38).rgb)*0.316; c += (texture2D(t,u+d*3.23).rgb+texture2D(t,u-d*3.23).rgb)*0.070; gl_FragColor = vec4(c,1.0); }', { t: { value: null }, d: { value: new THREE.Vector2() } });
       this.passCopy = quad('uniform sampler2D t; void main(){ gl_FragColor = vec4(texture2D(t,u).rgb, 1.0); }', { t: { value: null } });
-      this.passComp = quad('uniform sampler2D t; uniform sampler2D b; uniform sampler2D z; uniform sampler2D f; uniform vec2 px; void main(){ vec3 c = texture2D(t,u).rgb; vec3 g = texture2D(b,u).rgb;'
+      // Kuwahara filter: each pixel takes the mean of its calmest neighbouring quadrant, which flattens
+      // texture noise into brush-like patches while keeping edges sharp (a painted look).
+      const KUW = 'vec3 kq(sampler2D t, vec2 uv, vec2 o, vec2 px, out float v){ vec3 m = vec3(0.0), q = vec3(0.0);'
+        + ' for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) { vec3 c = texture2D(t, uv + (o * vec2(float(i), float(j))) * px).rgb; m += c; q += c * c; }'
+        + ' m /= 9.0; q = q / 9.0 - m * m; v = q.r + q.g + q.b; return m; }'
+        + ' vec3 kuw(sampler2D t, vec2 uv, vec2 px){ float v0, v1, v2, v3;'
+        + ' vec3 a = kq(t, uv, vec2(-1.0, -1.0), px, v0), b = kq(t, uv, vec2(1.0, -1.0), px, v1), c = kq(t, uv, vec2(-1.0, 1.0), px, v2), d = kq(t, uv, vec2(1.0, 1.0), px, v3);'
+        + ' vec3 r = a; float bv = v0; if (v1 < bv) { bv = v1; r = b; } if (v2 < bv) { bv = v2; r = c; } if (v3 < bv) { r = d; } return r; }';
+      this.passComp = quad('uniform sampler2D t; uniform sampler2D b; uniform sampler2D z; uniform sampler2D f; uniform vec2 px; uniform float paint;' + KUW + ' void main(){ vec3 raw = texture2D(t,u).rgb; vec3 c = mix(raw, kuw(t, u, px), paint); vec3 g = texture2D(b,u).rgb;'
         + ' float dz = texture2D(z,u).r; float ld = 0.08 / max(1.0 - dz * (1.0 - 0.08 / 500.0), 0.0001);'
         + ' float far = smoothstep(55.0, 160.0, ld) * 0.55; float near = (1.0 - smoothstep(0.3, 1.2, ld)) * 0.6; c = mix(c, texture2D(f,u).rgb, max(far, near));'
         + ' c += g * 0.7; c *= 1.05; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
         + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 1.0); c *= vec3(1.04, 1.0, 0.94); c += (fract(sin(dot(u, vec2(12.9898,78.233))) * 43758.5453) - 0.5) * 0.025; gl_FragColor = vec4(c, 1.0); }',
-        { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() } });
+        { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() }, paint: { value: 0.85 } });
     }
 
     bloom() {
@@ -116,6 +124,7 @@
       this.passComp.m.uniforms.z.value = this.rt.depthTexture;
       this.passComp.m.uniforms.f.value = this.dof.texture;
       this.passComp.m.uniforms.b.value = this.glow.texture;
+      this.passComp.m.uniforms.px.value.set(1 / this.rt.width, 1 / this.rt.height);
       run(this.passComp, null);
     }
 
@@ -141,7 +150,8 @@
       const haze = 0xa9cfee;
       this.scene.fog = new THREE.Fog(haze, 110, 320);
       this.scene.add(new THREE.HemisphereLight(0xbfd6f2, 0x9a8a6a, 1.55));
-      this.sunDir = new THREE.Vector3(-0.7, 0.68, -0.3).normalize();
+      this.sunBase = new THREE.Vector3(-0.7, 0.68, -0.3).normalize();
+      this.sunDir = this.sunBase.clone();
       this.sun = new THREE.DirectionalLight(0xffd29a, 5.2);
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(2048, 2048);
@@ -831,6 +841,9 @@
     }
 
     render(dt, viewer, viewTeam) {
+      // Red faces the other way down the arena, so mirror the sun to keep it behind-left of every player.
+      const flip = viewTeam === 1 ? -1 : 1;
+      this.sunDir.set(this.sunBase.x * flip, this.sunBase.y, this.sunBase.z * flip);
       this.rebuild(4);
       this.updateAvatars(dt, viewer, viewTeam);
       this.updatePickups(dt);
