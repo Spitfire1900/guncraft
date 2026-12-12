@@ -90,19 +90,25 @@
         + ' vec3 kuw(sampler2D t, vec2 uv, vec2 px){ float v0, v1, v2, v3;'
         + ' vec3 a = kq(t, uv, vec2(-1.0, -1.0), px, v0), b = kq(t, uv, vec2(1.0, -1.0), px, v1), c = kq(t, uv, vec2(-1.0, 1.0), px, v2), d = kq(t, uv, vec2(1.0, 1.0), px, v3);'
         + ' vec3 r = a; float bv = v0; if (v1 < bv) { bv = v1; r = b; } if (v2 < bv) { bv = v2; r = c; } if (v3 < bv) { r = d; } return r; }';
-      this.passComp = quad('uniform sampler2D t; uniform sampler2D b; uniform sampler2D z; uniform sampler2D f; uniform vec2 px; uniform float paint; uniform float sharp;' + KUW + ' void main(){ float ld0 = 0.08 / max(1.0 - texture2D(z,u).r * (1.0 - 0.08 / 500.0), 0.0001); vec3 raw = texture2D(t,u).rgb;'
+      this.passComp = quad('uniform sampler2D t; uniform sampler2D b; uniform sampler2D z; uniform sampler2D f; uniform vec2 px; uniform float paint; uniform float sharp; uniform vec3 sunScr;' + KUW + ' void main(){ float ld0 = 0.08 / max(1.0 - texture2D(z,u).r * (1.0 - 0.08 / 500.0), 0.0001); vec3 raw = texture2D(t,u).rgb;'
         + ' vec3 c = mix(raw, kuw(t, u, px), paint * smoothstep(1.5, 7.0, ld0));'
         + ' vec3 nb = (texture2D(t, u + vec2(px.x, 0.0)).rgb + texture2D(t, u - vec2(px.x, 0.0)).rgb + texture2D(t, u + vec2(0.0, px.y)).rgb + texture2D(t, u - vec2(0.0, px.y)).rgb) * 0.25;'
         + ' c = max(c + (raw - nb) * sharp, 0.0); vec3 g = texture2D(b,u).rgb;'
         + ' float dz = texture2D(z,u).r; float ld = 0.08 / max(1.0 - dz * (1.0 - 0.08 / 500.0), 0.0001);'
         + ' float far = smoothstep(70.0, 200.0, ld) * 0.25; float near = 0.0; c = mix(c, texture2D(f,u).rgb, max(far, near));'
+        + ' c += vec3(1.0, 0.86, 0.66) * sunScr.z * exp(-2.4 * length((u - sunScr.xy) * vec2(px.y / px.x, 1.0)));'
         + ' c += g * 0.7; float skyM = step(0.99999, dz); vec3 pre = c; c *= 1.05; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); c = mix(c, pre, skyM); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
         + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 0.9); c *= mix(vec3(1.04, 1.0, 0.94), vec3(1.0), skyM); c += (fract(sin(dot(u, vec2(12.9898,78.233))) * 43758.5453) - 0.5) * 0.025; gl_FragColor = vec4(c, 1.0); }',
-        { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() }, paint: { value: 0.85 }, sharp: { value: 2.0 } });
+        { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() }, paint: { value: 0.85 }, sharp: { value: 2.0 }, sunScr: { value: new THREE.Vector3() } });
     }
 
     bloom() {
       const r = this.renderer, run = (p, target) => { r.setRenderTarget(target); r.render(p.sc, this.fsCam); };
+      // Veiling glare from the low sun: a warm wash centred where the sun sits on (or just off) the screen.
+      const cam = this.camera, v = this.sunDir.clone().transformDirection(cam.matrixWorldInverse);
+      const f = Math.max(-v.z + 0.35, 0.6), ty = Math.tan(cam.fov * Math.PI / 360), tx = ty * cam.aspect;
+      this.passComp.m.uniforms.sunScr.value.set(0.5 + v.x / (f * tx) * 0.5, 0.5 + v.y / (f * ty) * 0.5,
+        0.75 * GC.clamp((-v.z + 0.9) / 0.9, 0, 1));
       this.passBright.m.uniforms.t.value = this.rt.texture;
       run(this.passBright, this.blur[0]);
       const bw = this.blur[0].width, bh = this.blur[0].height;
@@ -158,7 +164,7 @@
       this.scene = new THREE.Scene();
       const haze = 0xb8d0f4;
       this.scene.fog = new THREE.Fog(haze, 28, 230);
-      this.scene.add(new THREE.HemisphereLight(0xbcd2f0, 0xa09070, 2.1));
+      this.scene.add(new THREE.HemisphereLight(0xbcd2f0, 0xa09070, 1.85));
       this.sunBase = new THREE.Vector3(0.85, 0.42, -0.32).normalize(); // low golden-hour sun from the left, a little behind
       this.sunDir = this.sunBase.clone();
       this.sun = new THREE.DirectionalLight(0xffc488, 6.0);
@@ -275,7 +281,7 @@
         fragmentShader: `varying vec3 d; uniform vec3 sun; uniform vec3 haze;
           void main(){
             float h = clamp(d.y, 0.0, 1.0);
-            vec3 col = mix(vec3(0.8, 0.87, 0.97), vec3(0.36, 0.56, 0.96), pow(h, 0.5));
+            vec3 col = mix(vec3(0.78, 0.86, 0.97), vec3(0.3, 0.5, 0.94), pow(h, 0.3));
             float s = max(dot(normalize(d), normalize(sun)), 0.0);
             col += vec3(1.0, 0.82, 0.55) * (pow(s, 6.0) * 0.35 + pow(s, 400.0) * 3.0);
             vec2 sh = normalize(sun.xz), dh = normalize(d.xz + 1e-5);
@@ -379,7 +385,8 @@
       meadow.receiveShadow = true;
       this.scene.add(meadow);
       const water = new THREE.MeshPhongMaterial({ color: 0x2f7fc4, shininess: 90, specular: 0xbfe0ff, transparent: true, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      for (const [x, z, w, d] of [[W + 70, L / 2, 110, L + 60], [-62, L * 0.35, 90, L * 0.8]]) {
+      // Side lakes, plus one past each end so both teams look down the arena onto open water.
+      for (const [x, z, w, d] of [[W + 70, L / 2, 110, L + 60], [-62, L * 0.35, 90, L * 0.8], [W / 2, L + 80, W + 160, 100], [W / 2, -80, W + 160, 100]]) {
         const lake = new THREE.Mesh(new THREE.PlaneGeometry(w, d), water);
         lake.rotation.x = -Math.PI / 2;
         lake.position.set(x, G + 0.02, z);
@@ -452,7 +459,7 @@
         const side = rand();
         let tx, tz;
         if (side < 0.5) { tx = -10 - rand() * 30; tz = -20 + rand() * (L + 40); } else { tx = W + 10 + rand() * 26; tz = -20 + rand() * (L + 40); }
-        if (rand() < 0.35) { tx = -10 + rand() * (W + 20); tz = rand() < 0.5 ? -12 - rand() * 26 : L + 12 + rand() * 26; }
+        if (rand() < 0.35) { const u = rand(); tx = u < 0.5 ? -12 - u * 36 : W + 12 + (u - 0.5) * 36; tz = rand() < 0.5 ? -12 - rand() * 26 : L + 12 + rand() * 26; } // keep the ends open
         tree(tx, tz, rand() < 0.5 ? 1 : 0, 0.65 + rand() * 0.45);
       }
       const cg = new THREE.BufferGeometry();
