@@ -958,47 +958,62 @@
       this.burst(pos, 0x5a4a3a, 18, radius, 0.22);
     }
 
-    /** War hammer swing: a crescent shockwave rolls forward along the aim and dies exactly at the hammer's reach. */
-    hammerWave(actor) {
-      const reach = GC.WEAPONS.hammer.range, half = Math.PI / 4, life = 0.28;
-      const eye = actor.eye(), dir = GC.lookDir(actor.yaw, actor.pitch);
+    /**
+     * War hammer swing: a narrow shockwave rolls from the swing to exactly where the blow lands
+     * (the enemy it hits, or the block it smashes) and stops there. A swing at nothing fades at the hammer's reach.
+     */
+    hammerWave(actor, e = {}) {
+      const eye = actor.eye(), life = 0.2, half = 0.3;
+      let yaw = actor.yaw, pitch = actor.pitch, reach = GC.WEAPONS.hammer.range;
+      if (e.at) {
+        const dx = e.at.x - eye.x, dy = e.at.y - eye.y, dz = e.at.z - eye.z;
+        reach = Math.max(0.8, Math.hypot(dx, dy, dz) - (e.victim ? 0.35 : 0.6));
+        yaw = Math.atan2(-dx, -dz);
+        pitch = Math.atan2(dy, Math.hypot(dx, dz));
+      }
       // Soft edges: vertex alpha falls off towards the top, bottom and tips.
-      const soften = (geo, along, across) => {
+      const soften = (geo, h) => {
         const pos = geo.attributes.position, col = [];
         for (let i = 0; i < pos.count; i++) {
-          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-          const tip = Math.abs(Math.atan2(x, -z)) / half;           // 0 dead ahead, 1 at the ends of the arc
-          const v = Math.max(0, 1 - tip * tip) * Math.pow(Math.max(0, 1 - Math.abs(across(x, y, z))), 0.9) * along;
+          const tip = Math.abs(Math.atan2(pos.getX(i), -pos.getZ(i))) / half;
+          const v = Math.max(0, 1 - tip * tip) * Math.pow(Math.max(0, 1 - Math.abs(2 * pos.getY(i) / h)), 0.9);
           col.push(1, 1, 1, v);
         }
         geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
         return geo;
       };
-      const add = (geo, color, alpha, pos, rot) => {
-        const mat = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, toneMapped: false,
-          side: THREE.DoubleSide, vertexColors: true });
-        const m = new THREE.Mesh(geo, mat);
-        m.position.copy(pos);
+      for (const [h, color, alpha] of [[0.5, 0xfffaf0, 0.8], [1.0, 0xffd8a0, 0.35]]) {
+        const geo = soften(new THREE.CylinderGeometry(1, 1, h, 12, 4, true, Math.PI - half, half * 2), h);
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, toneMapped: false,
+          side: THREE.DoubleSide, vertexColors: true }));
+        m.position.set(eye.x, eye.y, eye.z);
         m.rotation.order = 'YXZ';
-        m.rotation.set(rot, actor.yaw, 0);
+        m.rotation.set(pitch, yaw, 0);
         this.scene.add(m);
-        this.effects.push({ m, life, max: life, alpha, wave: [1.0, reach] });
-      };
-      const at = new THREE.Vector3(eye.x, eye.y, eye.z);
-      // The air wave: a curved band centred on the crosshair, where the blow lands, tilted with the aim.
-      for (const [h, color, alpha] of [[0.7, 0xfffaf0, 0.75], [1.5, 0xffd8a0, 0.35]]) {
-        const geo = new THREE.CylinderGeometry(1, 1, h, 24, 6, true, Math.PI - half, half * 2);
-        add(soften(geo, 1, (x, y) => (2 * y) / h), color, alpha, at, actor.pitch);
+        this.effects.push({ m, life, max: life, alpha, wave: [0.5, reach] });
       }
-      // The ground ripple under it, for anyone watching from the side.
-      const feet = new THREE.Vector3(actor.pos.x, actor.pos.y + 0.06, actor.pos.z);
-      const ring = new THREE.RingGeometry(0.8, 1, 24, 3, Math.PI / 2 - half, half * 2).rotateX(-Math.PI / 2);
-      add(soften(ring, 1, (x, y, z) => (Math.hypot(x, z) - 0.9) / 0.1), 0xfff0d8, 0.8, feet, 0);
-      // Dust kicked up where the wave runs out.
-      for (let i = -2; i <= 2; i++) {
-        const a = actor.yaw + i * half / 2.5, c = Math.cos(actor.pitch);
-        const p = { x: at.x - Math.sin(a) * reach * c, y: at.y + dir.y * reach, z: at.z - Math.cos(a) * reach * c };
-        this.puff(p, 0xd8c8a8, 0.25, 0.35, 0.7, 0.5, false, { x: dir.x * 2, y: 0.6, z: dir.z * 2 });
+      if (e.victim) {
+        // A ring of force closing on the enemy struck: only them, nobody beside them.
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 28), GC.models.light(0xfff0d0, 1).clone());
+        ring.material.side = THREE.DoubleSide;
+        ring.position.set(e.at.x, e.at.y, e.at.z);
+        ring.lookAt(eye.x, eye.y, eye.z);
+        this.scene.add(ring);
+        this.effects.push({ m: ring, life: 0.25, max: 0.25, grow: 0.7, alpha: 0.8 });
+      }
+    }
+
+    /** The blocks a hammer just shattered flash in place, inside a shell the size of the smash. */
+    smashFlash(at, radius, cells = []) {
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), GC.models.light(0xffd8a0, 1).clone());
+      shell.position.set(at.x, at.y, at.z);
+      this.scene.add(shell);
+      this.effects.push({ m: shell, life: 0.3, max: 0.3, grow: radius - 0.3, alpha: 0.28 });
+      for (const [x, y, z] of cells) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.02, 1.02), GC.models.light(0xffe6b8, 1).clone());
+        m.position.set(x + 0.5, y + 0.5, z + 0.5);
+        this.scene.add(m);
+        this.effects.push({ m, life: 0.22, max: 0.22, alpha: 0.45 });
       }
     }
 
@@ -1087,7 +1102,7 @@
       const show = viewer && viewer.alive;
       this.hand.visible = !!show;
       this.highlight.visible = this.crack.visible = false;
-      if (!show) return;
+      if (!show) { this.showHammerAim(null); return; }
       if (this.handWeapon !== viewer.weapon) {
         this.hand.clear();
         this.hand.add(GC.models.weapon(viewer.weapon));
@@ -1117,10 +1132,12 @@
         this.handFlash.scale.setScalar(0.25 + Math.random() * 0.15);
       }
 
-      // Block under the crosshair.
+      // Block under the crosshair. The war hammer instead outlines everything its swing would hit.
       const eye = viewer.eye(), d = GC.lookDir(viewer.yaw, viewer.pitch);
       const hit = this.game.world.raycast(eye.x, eye.y, eye.z, d.x, d.y, d.z, 5);
-      if (hit) {
+      const aim = this.game.hammerAim ? this.game.hammerAim(viewer) : null;
+      this.showHammerAim(aim);
+      if (hit && !WEAPONS[viewer.weapon].smash) {
         this.highlight.visible = true;
         this.highlight.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
       }
@@ -1129,6 +1146,34 @@
         this.crack.visible = true;
         this.crack.position.set(m.x + 0.5, m.y + 0.5, m.z + 0.5);
         this.crack.material.opacity = m.progress * 0.55;
+      }
+    }
+
+    /** Warm outlines on the blocks (or the enemy) a war hammer swing would hit right now. */
+    showHammerAim(aim) {
+      if (!this.aimPool) {
+        this.aimPool = [];
+        this.aimMat = new THREE.LineBasicMaterial({ color: 0xffc860, transparent: true, opacity: 0.85 });
+        this.aimEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.01, 1.01, 1.01));
+        this.aimEdges.userData.shared = true;
+        const body = new THREE.EdgesGeometry(new THREE.BoxGeometry(GC.ACTOR.HALF * 2 + 0.2, 1, GC.ACTOR.HALF * 2 + 0.2));
+        body.userData.shared = true;
+        this.aimBody = new THREE.LineSegments(body, new THREE.LineBasicMaterial({ color: 0xff7050, depthTest: false, transparent: true }));
+        this.aimBody.renderOrder = 5;
+      }
+      if (this.aimBody.parent !== this.scene) this.scene.add(this.aimBody);
+      const cells = aim && aim.cells ? aim.cells : [];
+      while (this.aimPool.length < cells.length) this.aimPool.push(new THREE.LineSegments(this.aimEdges, this.aimMat));
+      this.aimPool.forEach((m, i) => {
+        if (m.parent !== this.scene) this.scene.add(m);
+        m.visible = i < cells.length;
+        if (m.visible) m.position.set(cells[i][0] + 0.5, cells[i][1] + 0.5, cells[i][2] + 0.5);
+      });
+      this.aimBody.visible = !!(aim && aim.victim);
+      if (this.aimBody.visible) {
+        const v = aim.victim, h = v.tall() + 0.1;
+        this.aimBody.position.set(v.pos.x, v.pos.y + h / 2, v.pos.z);
+        this.aimBody.scale.set(1, h, 1);
       }
     }
 

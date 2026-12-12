@@ -517,30 +517,39 @@
       this.emit('break', { x, y, z, block: id, actor: a });
     }
 
-    /** Destroy every breakable block within a radius. */
-    smash(a, at, radius) {
-      const r = Math.ceil(radius);
+    /** Every breakable block whose centre lies within a radius of a point. */
+    smashCells(at, radius) {
+      const r = Math.ceil(radius), cells = [];
       for (let x = Math.floor(at.x) - r; x <= Math.floor(at.x) + r; x++)
         for (let y = Math.floor(at.y) - r; y <= Math.floor(at.y) + r; y++)
           for (let z = Math.floor(at.z) - r; z <= Math.floor(at.z) + r; z++) {
-            if (!this.world.breakable(x, y, z)) continue;
-            if (Math.hypot(x + 0.5 - at.x, y + 0.5 - at.y, z + 0.5 - at.z) <= radius) this.breakBlock(a, x, y, z);
+            if (this.world.breakable(x, y, z) && Math.hypot(x + 0.5 - at.x, y + 0.5 - at.y, z + 0.5 - at.z) <= radius) cells.push([x, y, z]);
           }
-      this.emit('smash', { pos: at, by: a.id });
+      return cells;
     }
 
-    /** Break the 3x3 face around a block, facing the way the actor is drilling. */
-    bore(a, x, y, z) {
-      const eye = a.eye();
-      const d = [x + 0.5 - eye.x, y + 0.5 - eye.y, z + 0.5 - eye.z].map(Math.abs);
-      const axis = d.indexOf(Math.max(...d));
-      for (const i of [-1, 0, 1])
-        for (const j of [-1, 0, 1]) {
-          const c = [x, y, z];
-          c[(axis + 1) % 3] += i;
-          c[(axis + 2) % 3] += j;
-          if (this.world.breakable(...c)) this.breakBlock(a, ...c);
-        }
+    /** Destroy every breakable block within a radius. */
+    smash(a, at, radius) {
+      const cells = this.smashCells(at, radius);
+      for (const [x, y, z] of cells) this.breakBlock(a, x, y, z);
+      this.emit('smash', { pos: at, by: a.id, cells });
+    }
+
+    /**
+     * What a war hammer swing would hit right now, by the same rules the swing uses:
+     * { victim, at } for an enemy in reach, { at, cells } for a chunk of blocks, or null.
+     */
+    hammerAim(a) {
+      const w = WEAPONS[a.weapon];
+      if (!w || !w.smash) return null;
+      const eye = a.eye(), dir = GC.lookDir(a.yaw, a.pitch);
+      const wall = this.world.raycast(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, REACH);
+      const hit = this.rayActors(eye, dir, Math.min(w.range, wall ? wall.dist : w.range), a);
+      if (hit) return { victim: hit.actor, at: hit.actor.center() };
+      const cell = this.world.raycast(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, w.range + 0.5);
+      if (!cell || GC.BLOCKS[cell.id].hardness === Infinity) return null;
+      const at = { x: cell.x + 0.5, y: cell.y + 0.5, z: cell.z + 0.5 };
+      return { at, cells: this.smashCells(at, w.smash) };
     }
 
     canPlace(x, y, z) {
@@ -600,7 +609,7 @@
             if (a.cooldown <= 0) {
               const mult = a.difficulty ? GC.DIFFICULTY[a.difficulty].fireDelay : 1;
               a.cooldown = w.cooldown * mult;
-              this.emit('swing', { actor: a, weapon: a.weapon });
+              this.emit('swing', { actor: a, weapon: a.weapon, at: hit.actor.center(), victim: hit.actor });
               if (this.damage(hit.actor, w.dmg, a, a.weapon) && hit.actor.alive) {
                 hit.actor.vel.x += dir.x * 6; hit.actor.vel.z += dir.z * 6; hit.actor.vel.y += 3;
               }
@@ -629,8 +638,9 @@
         const cell = mineTarget || (wall && GC.BLOCKS[wall.id].hardness < Infinity ? wall : null);
         if (cell) {
           a.cooldown = w.cooldown;
-          this.emit('swing', { actor: a, weapon: a.weapon });
-          this.smash(a, { x: cell.x + 0.5, y: cell.y + 0.5, z: cell.z + 0.5 }, w.smash);
+          const at = { x: cell.x + 0.5, y: cell.y + 0.5, z: cell.z + 0.5 };
+          this.emit('swing', { actor: a, weapon: a.weapon, at, radius: w.smash });
+          this.smash(a, at, w.smash);
         }
       }
       if (w.smash) mineTarget = null;
@@ -646,8 +656,7 @@
         if (a.cheats.dig) cur.progress = 1;
         if ((cur.tick -= dt) <= 0) { cur.tick = 0.25; this.emit('dig', { actor: a, x: cur.x, y: cur.y, z: cur.z }); }
         if (cur.progress >= 1) {
-          if (w.bore) this.bore(a, cur.x, cur.y, cur.z);
-          else this.breakBlock(a, cur.x, cur.y, cur.z);
+          this.breakBlock(a, cur.x, cur.y, cur.z);
           a.mining = null;
         }
       } else a.mining = null;

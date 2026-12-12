@@ -47,7 +47,7 @@ Press **~** during a match. It pauses the match while open. Type `help` for the 
 | --- | --- | --- |
 | 0 | Pickaxe | |
 | 2 | Sword | Bow |
-| 3 | War Hammer (smashes blocks), Power Drill (bores 3×3 tunnels) | Rifle |
+| 3 | War Hammer (smashes blocks), Power Drill (digs one block at a time, very fast) | Rifle |
 | 4 | | Blunderbuss, Rocket Launcher (blows up blocks), Thunder Rail (pierces every player and up to 3 blocks) |
 
 Ammo refills slowly at your base, or by picking up a part of a weapon you already have.

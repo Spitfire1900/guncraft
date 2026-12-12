@@ -52,7 +52,7 @@
     hammer: { name: 'War Hammer', kind: 'melee', parts: ['Head', 'Haft', 'Binding'], dmg: 65, range: 3.5, cooldown: 0.9,
       smash: 1.7, color: 0xffd9a0 },
     drill: { name: 'Power Drill', kind: 'melee', parts: ['Motor', 'Bit', 'Battery'], dmg: 24, range: 3.2, cooldown: 0.14,
-      bore: true, digRate: 6, color: 0xffe84a },
+      digRate: 6, color: 0xffe84a }, // digs one block at a time, just very fast
     rifle: { name: 'Rifle', kind: 'ranged', parts: ['Stock', 'Barrel', 'Bolt'], dmg: 55, cooldown: 1.1, ammo: 18,
       speed: 120, gravity: 2, count: 1, spread: 0.0015, life: 2, head: 1.6, color: 0x35c9c0 },
     blunderbuss: { name: 'Blunderbuss', kind: 'ranged', parts: ['Barrel', 'Stock', 'Flintlock', 'Powder Horn'], dmg: 11, cooldown: 1.0, ammo: 14,

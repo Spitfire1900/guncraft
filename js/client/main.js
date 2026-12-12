@@ -231,7 +231,7 @@
         case 'shoot':
           if (e.actor === me) renderer.swing = 1;
           if (e.type === 'shoot') renderer.muzzle(e.actor, e.weapon, e.actor === me);
-          if (e.type === 'swing' && e.weapon === 'hammer') renderer.hammerWave(e.actor);
+          if (e.type === 'swing' && e.weapon === 'hammer') renderer.hammerWave(e.actor, e);
           audio.play('use:' + e.weapon, from(e.actor, me, 1, e.actor.eye()));
           break;
         case 'empty':
@@ -263,6 +263,7 @@
           if (e.actor === me) { audio.play('assemble'); hud.message(`${GC.WEAPONS[e.weapon].name.toUpperCase()} ASSEMBLED`, null); }
           break;
         case 'smash':
+          renderer.smashFlash(e.pos, GC.WEAPONS.hammer.smash, e.cells);
           renderer.burst(e.pos, 0xbbaa99, 14, 3.5, 0.16);
           audio.play('smash', e.by === me.id ? { by: e.by } : { by: e.by, pos: e.pos });
           break;

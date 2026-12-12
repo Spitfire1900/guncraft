@@ -177,8 +177,33 @@ const tests = {
     p.input.attack = false;
     assert(p.blocks.dirt >= 1);
   },
-  'hammer, drill and rocket destroy several blocks; base blocks survive'() {
-    for (const weapon of ['hammer', 'drill', 'rocket']) {
+  'power drill digs one block at a time, much faster than the pickaxe'() {
+    const { g, p, y } = range('drill');
+    for (let x = 9; x <= 11; x++) for (let dy = 0; dy < 3; dy++) g.world.set(x, y + dy, 32, B.STONE);
+    p.pitch = Math.atan2((y + 1.5) - p.eye().y, 1.5); // the middle of a 3x3 wall
+    p.input.attack = true;
+    const wallCount = () => [9, 10, 11].reduce((n, x) => n + [0, 1, 2].filter((dy) => g.world.get(x, y + dy, 32) === B.STONE).length, 0);
+    for (let i = 0; i < 60 && wallCount() === 9; i++) g.update(1 / 60);
+    assert.strictEqual(wallCount(), 8, 'one block, not a 3x3 face');
+    assert(g.elapsed < GC.BLOCKS[B.STONE].hardness / 3, 'quick: ' + g.elapsed.toFixed(2));
+  },
+  'hammer aim predicts exactly the blocks a swing smashes'() {
+    const { g, p, y } = range('hammer');
+    for (let x = 8; x <= 12; x++) for (let dy = 0; dy < 4; dy++) for (const z of [33, 34]) g.world.set(x, y + dy, z, B.STONE);
+    p.pitch = Math.atan2((y + 1.5) - p.eye().y, 2.5);
+    const aim = g.hammerAim(p);
+    assert(aim && aim.cells && !aim.victim);
+    const key = (c) => c.join(',');
+    const predicted = new Set(aim.cells.map(key));
+    let smashed = null;
+    const emit = g.emit.bind(g);
+    g.emit = (type, e) => { if (type === 'smash') smashed = e.cells.map(key); return emit(type, e); };
+    p.input.attack = true;
+    run(g, 0.05);
+    assert(smashed && smashed.length === predicted.size && smashed.every((c) => predicted.has(c)));
+  },
+  'hammer and rocket destroy several blocks; base blocks survive'() {
+    for (const weapon of ['hammer', 'rocket']) {
       const g = fresh(), p = g.player;
       give(p, weapon);
       p.weapon = weapon;
