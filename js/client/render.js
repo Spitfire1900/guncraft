@@ -423,116 +423,74 @@
       this.scene.add(ring);
     }
 
+    /** The land beyond the fence: voxel meadow, hills, woods and lakes, meshed exactly like the arena. */
     buildScenery() {
-      const rand = GC.rng(21), G = GC.GROUND + 1;
-      const grass = new THREE.MeshLambertMaterial({ color: 0x86a63e });
-      // Four slabs around the arena, never under it: a slab beneath the blocks shows through as a
-      // green film wherever the ground is opened up (vault stairs, the trench, craters).
+      // The outskirts never change, so they are meshed once per page and reused by every match.
+      if (!this.outskirts) {
+        const out = new GC.Outskirts(21), T = 32, parts = [];
+        for (let cx = Math.floor(out.x0 / T); cx * T < out.x1; cx++)
+          for (let cz = Math.floor(out.z0 / T); cz * T < out.z1; cz++) {
+            const { g, decor } = this.buildChunk(cx, cz, out, T);
+            if (!g.index || !g.index.count) { g.dispose(); decor.dispose(); continue; }
+            g.userData.shared = decor.userData.shared = true;
+            parts.push([g, decor]);
+          }
+        this.outskirts = { out, parts };
+      }
+      const { out, parts } = this.outskirts;
+      for (const [g, decor] of parts) {
+        const mesh = new THREE.Mesh(g, this.chunkMat);
+        mesh.castShadow = mesh.receiveShadow = true;
+        const d = new THREE.Mesh(decor, this.decorMat);
+        d.receiveShadow = true;
+        this.scene.add(mesh, d);
+      }
+      // One water sheet around the arena (never over it, or it would flood the trench and vault stairs):
+      // it shows only where the lake basins dip below it.
+      const water = new THREE.MeshPhongMaterial({ color: 0x2f7fc4, shininess: 90, specular: 0xbfe0ff, transparent: true, opacity: 0.88 });
+      const sheet = (x0, x1, z0, z1, mat, y) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat);
+        m.rotation.x = -Math.PI / 2;
+        m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+        m.receiveShadow = true;
+        this.scene.add(m);
+      };
+      for (const [x0, x1, z0, z1] of [[out.x0, 0, out.z0, out.z1], [W, out.x1, out.z0, out.z1], [0, W, out.z0, 0], [0, W, L, out.z1]]) {
+        sheet(x0, x1, z0, z1, water, GC.GROUND + 0.8);
+      }
+      // Past the hills, flat meadow to the horizon, wearing the same grass tile as every block top.
+      const size = this.atlas.height, tile = document.createElement('canvas');
+      tile.width = tile.height = size;
+      tile.getContext('2d').drawImage(this.atlas, GC.models.FACES[GC.B.GRASS][0] * size, 0, size, size, 0, 0, size, size);
       const R = 450;
-      for (const [x0, x1, z0, z1] of [[W / 2 - R, 0, L / 2 - R, L / 2 + R], [W, W / 2 + R, L / 2 - R, L / 2 + R],
-        [0, W, L / 2 - R, 0], [0, W, L, L / 2 + R]]) {
-        const meadow = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 4, z1 - z0), grass);
-        meadow.position.set((x0 + x1) / 2, G - 2.02, (z0 + z1) / 2);
-        meadow.receiveShadow = true;
-        this.scene.add(meadow);
-      }
-      const water = new THREE.MeshPhongMaterial({ color: 0x2f7fc4, shininess: 90, specular: 0xbfe0ff, transparent: true, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      // Side lakes, plus one past each end so both teams look down the arena onto open water.
-      for (const [x, z, w, d] of [[W + 70, L / 2, 110, L + 60], [-62, L * 0.35, 90, L * 0.8], [W / 2, L + 80, W + 160, 100], [W / 2, -80, W + 160, 100]]) {
-        const lake = new THREE.Mesh(new THREE.PlaneGeometry(w, d), water);
-        lake.rotation.x = -Math.PI / 2;
-        lake.position.set(x, G + 0.02, z);
-        this.scene.add(lake);
-      }
-      // Tree line around the fence: blocky oaks and tiered pines standing on the meadow.
-      // Textured like the arena's own blocks so the tree line reads as foliage, not flat boxes.
-      const tileTex = (tile, repeat) => {
-        const M = GC.models, src = this.atlas, size = src.height;
-        const c = document.createElement('canvas');
-        c.width = c.height = size;
-        c.getContext('2d').drawImage(src, tile * size, 0, size, size, 0, 0, size, size);
-        const t = new THREE.CanvasTexture(c);
+      for (const [x0, x1, z0, z1] of [[-R, out.x0, -R, L + R], [out.x1, W + R, -R, L + R], [out.x0, out.x1, -R, out.z0], [out.x0, out.x1, out.z1, L + R]]) {
+        const t = new THREE.CanvasTexture(tile);
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.repeat.set(repeat, repeat);
-        return t;
-      };
-      const trunk = new THREE.MeshLambertMaterial({ map: tileTex(4, 2), color: 0xd0c0b0 });
-      const leaf = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0xb4c898 });
-      const pine = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0xb8c898 });
-      // Leaf cards over every canopy box, as on the arena's own trees, so the outline is ragged foliage.
-      const cp = [], cu = [], cc = [], cn = [], ci = [];
-      const cards = (x0, y0, z0, w, h, sc) => {
-        const n = Math.round(w * w * 0.35 + 6);
-        for (let k = 0; k < n; k++) {
-          const top = rand() < 0.55;
-          const ang = rand() * Math.PI * 2, rr = top ? rand() * 0.45 : 0.5;
-          const px = x0 + Math.cos(ang) * w * rr, pz = z0 + Math.sin(ang) * w * rr;
-          const py = y0 + (top ? h / 2 : (rand() - 0.5) * h);
-          const sz = (2.2 + rand() * 1.6) * sc, a = rand() * Math.PI, t = (rand() - 0.5) * 1.4;
-          const ux = Math.cos(a) * sz, uz = Math.sin(a) * sz;
-          const vx = Math.sin(a) * Math.sin(t) * sz, vy = Math.cos(t) * sz, vz = -Math.cos(a) * Math.sin(t) * sz;
-          const tint = (top ? 1.1 : 0.62 + (py - (y0 - h / 2)) / h * 0.4) * (0.8 + rand() * 0.35);
-          const base = cp.length / 3;
-          for (const [su, sv, u, v] of [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) {
-            cp.push(px + ux * su * 0.5 + vx * sv * 0.5, py + vy * sv * 0.5, pz + uz * su * 0.5 + vz * sv * 0.5);
-            cu.push((28 + 0.01 + u * 0.98) / GC.models.TILES, 0.01 + v * 0.98);
-            cc.push(tint, tint, tint);
-            cn.push(0, 1, 0);
-          }
-          ci.push(base, base + 1, base + 2, base, base + 2, base + 3);
-        }
-      };
-      const tree = (tx, tz, kind, sc) => {
-        const g = new THREE.Group();
-        const th = (kind ? 9 : 6) * sc;
-        const t = new THREE.Mesh(GC.models.geo(1.4 * sc, th, 1.4 * sc), trunk);
-        t.position.y = th / 2;
-        g.add(t);
-        if (kind) {
-          for (let k = 0; k < 5; k++) {
-            const w = (8 - k * 1.5) * sc, c = new THREE.Mesh(GC.models.geo(w * 0.85, 2.2 * sc, w * 0.85), pine);
-            c.position.y = th - 1 + k * 2.2 * sc;
-            g.add(c);
-            cards(tx, G + c.position.y, tz, w * 0.9, 2.2 * sc, sc * 0.8);
-          }
-        } else {
-          for (const [w, h, y, o] of [[9, 4, 0, 0], [7, 3, 3, 0.6], [4.5, 2.5, 5.2, -0.5]]) {
-            const c = new THREE.Mesh(GC.models.geo(w * sc * 0.85, h * sc, w * sc * 0.85), leaf);
-            c.position.set(o, th + y * sc - 1, 0);
-            g.add(c);
-            cards(tx + o, G + c.position.y, tz, w * sc, h * sc, sc);
-          }
-        }
-        g.position.set(tx, G, tz);
-        g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-        this.scene.add(g);
-      };
-      for (let i = 0; i < 70; i++) {
-        const side = rand();
-        let tx, tz;
-        if (side < 0.5) { tx = -10 - rand() * 30; tz = -20 + rand() * (L + 40); } else { tx = W + 10 + rand() * 26; tz = -20 + rand() * (L + 40); }
-        if (rand() < 0.35) { const u = rand(); tx = u < 0.5 ? -12 - u * 36 : W + 12 + (u - 0.5) * 36; tz = rand() < 0.5 ? -12 - rand() * 26 : L + 12 + rand() * 26; } // keep the ends open
-        tree(tx, tz, rand() < 0.5 ? 1 : 0, 0.65 + rand() * 0.45);
+        t.magFilter = THREE.NearestFilter;
+        t.repeat.set(x1 - x0, z1 - z0);
+        sheet(x0, x1, z0, z1, new THREE.MeshLambertMaterial({ map: t, color: 0xa8bc84 }), GC.GROUND + 1);
       }
-      const cg = new THREE.BufferGeometry();
-      cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3));
-      cg.setAttribute('uv', new THREE.Float32BufferAttribute(cu, 2));
-      cg.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3));
-      cg.setAttribute('normal', new THREE.Float32BufferAttribute(cn, 3));
-      cg.setIndex(ci);
-      this.scene.add(new THREE.Mesh(cg, this.decorMat));
     }
 
-    buildChunk(cx, cz) {
-      const world = this.game.world, M = GC.models;
+    /** Mesh one square of a voxel world: the arena's own, or the scenery around it (which has its own bounds). */
+    buildChunk(cx, cz, world = this.game.world, size = CHUNK) {
+      const M = GC.models;
+      this.meshWorld = world;
       const pos = [], uv = [], col = [], nor = [], index = [];
       const dpos = [], duv = [], dcol = [], dnor = [], dindex = [];
-      for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++)
-        for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++)
-          for (let y = 0; y < H; y++) {
+      const xEnd = Math.min((cx + 1) * size, world.x1 === undefined ? Infinity : world.x1);
+      const zEnd = Math.min((cz + 1) * size, world.z1 === undefined ? Infinity : world.z1);
+      const yMin = world.yMin || 0, yMax = world.H || H;
+      for (let x = cx * size; x < xEnd; x++)
+        for (let z = cz * size; z < zEnd; z++) {
+          if (world.inArena && world.inArena(x, z)) continue;
+          const yTop = world.colTop ? world.colTop(x, z) + 1 : yMax;
+          for (let y = world.colBottom ? world.colBottom(x, z) : yMin; y < yTop; y++) {
             const id = world.get(x, y, z);
             if (!id) continue;
-            if (id === GC.B.GRASS && !world.get(x, y + 1, z)) this.addDecor(x, y + 1, z, dpos, duv, dcol, dnor, dindex);
+            if (id === GC.B.GRASS && !world.get(x, y + 1, z)) {
+              if (!world.decorAt || world.decorAt(x, z)) this.addDecor(x, y + 1, z, dpos, duv, dcol, dnor, dindex);
+            }
             else if (id === GC.B.LEAVES && DIRS.some((d) => !world.get(x + d.n[0], y + d.n[1], z + d.n[2]))) this.addLeaves(x, y, z, dpos, duv, dcol, dnor, dindex);
             for (const d of DIRS) {
               const [nx, ny, nz] = d.n;
@@ -569,6 +527,8 @@
               if (id === GC.B.BRICK && ny === 0) this.addStones(x, y, z, d, tile, (col[col.length - 1] + col[col.length - 4]) / 2, pos, uv, col, nor, index);
             }
           }
+        }
+      this.meshWorld = null;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -657,7 +617,7 @@
 
     /** Fluffy foliage: three randomly oriented leaf cards over a leaf block. */
     addLeaves(x, y, z, pos, uv, col, nor, index, scale = 1) {
-      const M = GC.models, world = this.game.world;
+      const M = GC.models, world = this.meshWorld || this.game.world;
       // Canopy volume: sunlit on top, darker underneath and inside, like the reference's foliage.
       const above = world.get(x, y + 1, z) === GC.B.LEAVES, below = world.get(x, y - 1, z) === GC.B.LEAVES;
       const shadeK = above ? (below ? 0.62 : 0.5) : 1.15;
