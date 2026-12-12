@@ -6,12 +6,12 @@
 
   // Face corners with outward normal; two tangent axes drive ambient occlusion.
   const DIRS = [
-    { n: [1, 0, 0], shade: 0.8, face: 1, c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
-    { n: [-1, 0, 0], shade: 0.8, face: 1, c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
+    { n: [1, 0, 0], shade: 0.9, face: 1, c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
+    { n: [-1, 0, 0], shade: 0.9, face: 1, c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
     { n: [0, 1, 0], shade: 1.0, face: 0, c: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]] },
-    { n: [0, -1, 0], shade: 0.5, face: 2, c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
-    { n: [0, 0, 1], shade: 0.68, face: 1, c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
-    { n: [0, 0, -1], shade: 0.68, face: 1, c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
+    { n: [0, -1, 0], shade: 0.75, face: 2, c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
+    { n: [0, 0, 1], shade: 0.86, face: 1, c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
+    { n: [0, 0, -1], shade: 0.86, face: 1, c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
   ];
   const UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
@@ -23,14 +23,21 @@
       this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
       this.renderer.autoClear = false;
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.3;
 
       this.atlas = M.makeAtlas();
       const tex = new THREE.CanvasTexture(this.atlas);
       tex.magFilter = tex.minFilter = THREE.NearestFilter;
       tex.generateMipmaps = false;
-      this.chunkMat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true });
+      this.chunkMat = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true });
+      // Grass tufts and flowers: cut-out cross quads sharing the block atlas.
+      this.decorMat = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
+      this.beamTex = this.makeBeamTexture();
 
-      this.camera = new THREE.PerspectiveCamera(78, 1, 0.08, 220);
+      this.camera = new THREE.PerspectiveCamera(78, 1, 0.08, 500);
       this.camera.rotation.order = 'YXZ';
       this.handScene = new THREE.Scene();
       this.handCamera = new THREE.PerspectiveCamera(60, 1, 0.02, 10);
@@ -60,12 +67,22 @@
       this.game = game;
       if (this.scene) this.scene.traverse((o) => this.release(o));
       this.scene = new THREE.Scene();
-      this.scene.background = new THREE.Color(0x8ec9f0);
-      this.scene.fog = new THREE.Fog(0x8ec9f0, 55, 130);
-      this.scene.add(new THREE.AmbientLight(0xffffff, 2.0));
-      const sun = new THREE.DirectionalLight(0xffffff, 1.3);
-      sun.position.set(0.5, 1, 0.3);
-      this.scene.add(sun);
+      const haze = 0xbfdcf0;
+      this.scene.fog = new THREE.Fog(haze, 70, 190);
+      this.scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x7a9a50, 2.1));
+      this.sunDir = new THREE.Vector3(0.55, 0.75, 0.35).normalize();
+      this.sun = new THREE.DirectionalLight(0xfff0d2, 3.0);
+      this.sun.castShadow = true;
+      this.sun.shadow.mapSize.set(2048, 2048);
+      const sc = this.sun.shadow.camera;
+      sc.left = sc.bottom = -44;
+      sc.right = sc.top = 44;
+      sc.near = 1;
+      sc.far = 160;
+      this.sun.shadow.bias = -0.0006;
+      this.sun.shadow.normalBias = 0.04;
+      this.scene.add(this.sun, this.sun.target);
+      this.buildSky(haze);
 
       this.chunks = new Map();
       this.dirty = new Set();
@@ -120,16 +137,75 @@
       if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); }
     }
 
+    makeBeamTexture() {
+      const c = document.createElement('canvas');
+      c.width = 4;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 64, 0, 0);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.7, 'rgba(255,255,255,0.7)');
+      g.addColorStop(1, 'rgba(255,255,255,0.15)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 4, 64);
+      return new THREE.CanvasTexture(c);
+    }
+
+    /** Glowing light shaft: a bright core wrapped in a wider soft halo. */
     beam(color, radius, height, opacity) {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 6, 1, true),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
-      m.position.y = height / 2;
-      return m;
+      const g = new THREE.Group();
+      for (const [r, o] of [[radius, Math.min(0.9, opacity * 1.6)], [radius * 2.2, opacity * 0.3]]) {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, height, 10, 1, true),
+          new THREE.MeshBasicMaterial({ color, map: this.beamTex, transparent: true, opacity: o, depthWrite: false,
+            blending: THREE.AdditiveBlending, fog: false, toneMapped: false, side: THREE.DoubleSide }));
+        g.add(m);
+      }
+      g.position.y = height / 2;
+      return g;
+    }
+
+    /** Gradient sky dome with a sun disc, plus drifting blocky clouds. */
+    buildSky(haze) {
+      const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16), new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, fog: false,
+        uniforms: { sun: { value: this.sunDir }, haze: { value: new THREE.Color(haze) } },
+        vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader: `varying vec3 d; uniform vec3 sun; uniform vec3 haze;
+          void main(){
+            float h = clamp(d.y, 0.0, 1.0);
+            vec3 col = mix(haze, vec3(0.20, 0.50, 0.95), pow(h, 0.55));
+            float s = max(dot(normalize(d), normalize(sun)), 0.0);
+            col += vec3(1.0, 0.85, 0.55) * (pow(s, 6.0) * 0.35 + pow(s, 220.0) * 2.0);
+            if (d.y < 0.0) col = haze;
+            gl_FragColor = vec4(col, 1.0);
+          }`,
+      }));
+      sky.renderOrder = -10;
+      sky.frustumCulled = false;
+      this.sky = sky;
+      this.scene.add(sky);
+
+      this.clouds = new THREE.Group();
+      const cm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, fog: false, depthWrite: false, toneMapped: false });
+      const rand = GC.rng(7);
+      for (let i = 0; i < 22; i++) {
+        const c = new THREE.Group();
+        const n = 3 + Math.floor(rand() * 5);
+        for (let j = 0; j < n; j++) {
+          const m = new THREE.Mesh(GC.models.geo(1, 1, 1), cm);
+          m.scale.set(8 + rand() * 12, 2 + rand() * 1.5, 6 + rand() * 8);
+          m.position.set((rand() - 0.5) * 22, rand() * 1.5, (rand() - 0.5) * 12);
+          c.add(m);
+        }
+        c.position.set((rand() - 0.5) * 520, 70 + rand() * 24, (rand() - 0.5) * 520);
+        this.clouds.add(c);
+      }
+      this.scene.add(this.clouds);
     }
 
     buildWalls() {
-      const mat = new THREE.MeshBasicMaterial({ color: 0x4a4f5c, side: THREE.DoubleSide });
-      const top = new THREE.MeshBasicMaterial({ color: 0x31343d });
+      const mat = new THREE.MeshLambertMaterial({ color: 0x7c8088, side: THREE.DoubleSide });
+      const top = new THREE.MeshLambertMaterial({ color: 0x5a5e66 });
       const height = GC.GROUND + 7;
       for (const [w, d, x, z] of [[W + 2, 1, W / 2, -0.5], [W + 2, 1, W / 2, L + 0.5], [1, L, -0.5, L / 2], [1, L, W + 0.5, L / 2]]) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(w, height, d), [mat, mat, top, mat, mat, mat]);
@@ -140,12 +216,14 @@
 
     buildChunk(cx, cz) {
       const world = this.game.world, M = GC.models;
-      const pos = [], uv = [], col = [], index = [];
+      const pos = [], uv = [], col = [], nor = [], index = [];
+      const dpos = [], duv = [], dcol = [], dnor = [], dindex = [];
       for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++)
         for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++)
           for (let y = 0; y < H; y++) {
             const id = world.get(x, y, z);
             if (!id) continue;
+            if (id === GC.B.GRASS && !world.get(x, y + 1, z)) this.addDecor(x, y + 1, z, dpos, duv, dcol, dnor, dindex);
             for (const d of DIRS) {
               const [nx, ny, nz] = d.n;
               if (world.get(x + nx, y + ny, z + nz)) continue;
@@ -156,6 +234,7 @@
               const depth = GC.clamp(1 - (GC.GROUND - (y + ny)) * 0.07, 0.45, 1);
               d.c.forEach((c, i) => {
                 pos.push(x + c[0], y + c[1], z + c[2]);
+                nor.push(nx, ny, nz);
                 uv.push((tile + 0.002 + UV[i][0] * 0.996) / M.TILES, 0.002 + UV[i][1] * 0.996);
                 const o = [x + nx, y + ny, z + nz];
                 const axes = [0, 1, 2].filter((k) => d.n[k] === 0);
@@ -176,25 +255,61 @@
           }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
       g.setIndex(index);
-      return g;
+      const decor = new THREE.BufferGeometry();
+      decor.setAttribute('position', new THREE.Float32BufferAttribute(dpos, 3));
+      decor.setAttribute('uv', new THREE.Float32BufferAttribute(duv, 2));
+      decor.setAttribute('color', new THREE.Float32BufferAttribute(dcol, 3));
+      decor.setAttribute('normal', new THREE.Float32BufferAttribute(dnor, 3));
+      decor.setIndex(dindex);
+      return { g, decor };
+    }
+
+    /** Scatter a tuft or flower (two crossed quads) on top of a grass block, deterministically. */
+    addDecor(x, y, z, pos, uv, col, nor, index) {
+      let h = (Math.imul(x, 73856093) ^ Math.imul(z, 83492791) ^ Math.imul(y, 19349663)) >>> 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+      const r = (h & 1023) / 1024, r2 = ((h >>> 10) & 1023) / 1024, r3 = ((h >>> 20) & 1023) / 1024;
+      if (r > 0.62) return;
+      const flower = r > 0.56;
+      const tile = flower ? 23 + Math.floor(r2 * 4) : 22;
+      const size = flower ? 0.55 : 0.95, hgt = flower ? 0.6 : 0.85 + r3 * 0.3;
+      const cx = x + 0.2 + r2 * 0.6, cz = z + 0.2 + r3 * 0.6, M = GC.models;
+      const tint = flower ? 1 : 0.82 + r3 * 0.3;
+      for (const [dx, dz] of [[1, 1], [1, -1]]) {
+        const base = pos.length / 3, hx = (dx * size) / 2 * 0.707, hz = (dz * size) / 2 * 0.707;
+        for (const [sx, top] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
+          pos.push(cx + sx * hx, y + top * hgt, cz + sx * hz);
+          uv.push((tile + 0.002 + (sx > 0 ? 0.996 : 0)) / M.TILES, 0.002 + top * 0.996);
+          col.push(tint, tint, tint);
+          nor.push(0, 1, 0);
+        }
+        index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
     }
 
     rebuild(limit) {
       for (const key of this.dirty) {
         if (limit-- <= 0) break;
         this.dirty.delete(key);
-        const geometry = this.buildChunk(...key.split(',').map(Number));
+        const { g, decor } = this.buildChunk(...key.split(',').map(Number));
         let mesh = this.chunks.get(key);
         if (mesh) {
           mesh.geometry.dispose();
-          mesh.geometry = geometry;
+          mesh.geometry = g;
+          mesh.userData.decor.geometry.dispose();
+          mesh.userData.decor.geometry = decor;
         } else {
-          mesh = new THREE.Mesh(geometry, this.chunkMat);
+          mesh = new THREE.Mesh(g, this.chunkMat);
+          mesh.castShadow = mesh.receiveShadow = true;
+          const d = new THREE.Mesh(decor, this.decorMat);
+          d.receiveShadow = true;
+          mesh.userData.decor = d;
           this.chunks.set(key, mesh);
-          this.scene.add(mesh);
+          this.scene.add(mesh, d);
         }
       }
     }
@@ -219,6 +334,7 @@
       av.tag.position.y = 2.15;
       av.tagHp = null;
       av.root.add(av.tag);
+      av.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       this.scene.add(av.root);
       this.avatars.set(a.id, av);
     }
@@ -467,6 +583,15 @@
       this.updateEffects(dt);
       this.updateCube();
       this.updateHand(dt, viewer);
+      const cp = this.camera.position;
+      this.sky.position.copy(cp);
+      const t = new THREE.Vector3(Math.round(cp.x), Math.round(cp.y), Math.round(cp.z));
+      this.sun.target.position.copy(t);
+      this.sun.position.copy(t).addScaledVector(this.sunDir, 90);
+      for (const c of this.clouds.children) {
+        c.position.x += dt * 1.2;
+        if (c.position.x > 260) c.position.x -= 520;
+      }
       this.renderer.clear();
       this.renderer.render(this.scene, this.camera);
       if (viewer) {

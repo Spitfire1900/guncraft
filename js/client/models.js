@@ -1,7 +1,7 @@
 // Procedural textures and box models: no image assets needed.
 (function (GC) {
   'use strict';
-  const TILES = 24, PX = 16;
+  const TILES = 28, PX = 16;
 
   // [top, side, bottom] atlas tile for each block id.
   const FACES = [null, [0, 1, 2], [2, 2, 2], [3, 3, 3], [5, 4, 5], [6, 6, 6], [7, 7, 7], [8, 8, 8],
@@ -24,17 +24,47 @@
           ctx.fillRect(tile * PX + x, y, 1, 1);
         }
     };
-    const dirt = [134, 96, 66], grass = [95, 160, 64], stone = [128, 128, 132];
-    paint(0, grass, 34);
-    paint(1, dirt, 28, (x, y) => (y < 3 + ((x * 7) % 3) ? grass : null));
-    paint(2, dirt, 30);
-    paint(3, stone, 24, (x, y) => ((x * 3 + y * 5) % 23 === 0 ? [100, 100, 104] : null));
-    paint(4, [104, 78, 48], 16, (x) => (x % 4 === 0 ? [76, 56, 34] : null));
+    const dirt = [134, 96, 66], grass = [92, 158, 48];
+    const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) >>> 0; h = ((h ^ (h >>> 13)) * 1274126177) >>> 0; return (h ^ (h >>> 16)) / 4294967296; };
+    // Sun-bright grass: darker blades and pale tips over a saturated base.
+    const blades = (x, y, rgb) => {
+      const h = hash(x, y);
+      if (h < 0.18) return [rgb[0] - 34, rgb[1] - 36, rgb[2] - 22];
+      if (h > 0.9) return [rgb[0] + 38, rgb[1] + 34, rgb[2] + 8];
+      return null;
+    };
+    paint(0, grass, 26, blades);
+    paint(1, dirt, 30, (x, y) => {
+      const edge = 3 + Math.floor(hash(x, 7) * 3);
+      if (y < edge) return blades(x, y, grass) || grass;
+      return hash(x, y) > 0.9 ? [108, 76, 52] : null;
+    });
+    paint(2, dirt, 30, (x, y) => (hash(x, y) > 0.88 ? [110, 78, 54] : null));
+    // Cobble stone: uneven stones with dark seams and per-stone tone.
+    paint(3, [128, 128, 132], 14, (x, y) => {
+      const row = Math.floor(y / 5), off = (row % 2) * 3, cx = Math.floor((x + off) / 6);
+      if (y % 5 === 4 || (x + off) % 6 === 5) return [82, 82, 88];
+      const t = (hash(cx, row) - 0.5) * 44;
+      return [128 + t, 126 + t, 130 + t];
+    });
+    paint(4, [104, 78, 48], 16, (x, y) => (x % 4 === 0 ? [74, 54, 34] : hash(x, y) > 0.92 ? [128, 98, 62] : null));
     paint(5, [168, 134, 84], 14, (x, y) => (Math.floor(Math.hypot(x - 7.5, y - 7.5)) % 3 === 0 ? [122, 94, 58] : null));
-    paint(6, [60, 122, 48], 60);
+    // Leaves: deep green clumps with bright sunlit specks and see-through gaps shaded dark.
+    paint(6, [66, 150, 40], 26, (x, y) => {
+      const h = hash(x, y);
+      if (h < 0.16) return [28, 78, 24];
+      if (h > 0.82) return [112, 184, 58];
+      return null;
+    });
     paint(7, [178, 140, 86], 14, (x, y) => (y % 4 === 3 || (x + Math.floor(y / 4) * 6) % 16 === 0 ? [126, 96, 58] : null));
     paint(8, [60, 60, 66], 50);
-    paint(9, [146, 122, 112], 18, (x, y) => (y % 4 === 3 || (x + (Math.floor(y / 4) % 2) * 4) % 8 === 0 ? [92, 86, 84] : null));
+    // Stone brick: pale weathered blocks, each with its own tone, dark mortar.
+    paint(9, [150, 132, 114], 10, (x, y) => {
+      const row = Math.floor(y / 4), off = (row % 2) * 4, bx = Math.floor((x + off) / 8);
+      if (y % 4 === 3 || (x + off) % 8 === 7) return [86, 78, 72];
+      const t = (hash(bx, row + 40) - 0.5) * 46;
+      return [156 + t, 138 + t, 118 + t * 0.9];
+    });
     const trim = (x, y) => x === 0 || y === 0 || x === 15 || y === 15;
     paint(10, [58, 92, 196], 18, (x, y) => (trim(x, y) ? [34, 56, 130] : null));
     paint(11, [188, 62, 54], 18, (x, y) => (trim(x, y) ? [120, 36, 32] : null));
@@ -55,6 +85,25 @@
     const door = (frame) => (x, y) => (x % 5 === 0 || y === 0 || y === 15 ? frame : x === 12 && y === 8 ? [250, 220, 90] : null);
     paint(20, [140, 110, 78], 14, door([58, 92, 196]));
     paint(21, [140, 110, 78], 14, door([188, 62, 54]));
+    // Transparent decor tiles: grass tufts and flowers.
+    const px = (tile, x, y, c) => { ctx.fillStyle = c; ctx.fillRect(tile * PX + x, y, 1, 1); };
+    for (let x = 1; x < 15; x += 2) {
+      const h = 5 + Math.floor(hash(x, 3) * 9);
+      for (let y = 16 - h; y < 16; y++) {
+        px(22, x, y, y < 16 - h + 3 ? '#9ee05a' : '#58a834');
+        if (x + 1 < 16 && y > 16 - h + 2) px(22, x + 1, y, '#3f8a2a');
+      }
+    }
+    const flower = (tile, petal, core) => {
+      for (let y = 7; y < 16; y++) px(tile, 8, y, '#3f8a2a');
+      px(tile, 7, 12, '#58a834'); px(tile, 6, 11, '#58a834'); px(tile, 9, 13, '#58a834'); px(tile, 10, 12, '#58a834');
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) px(tile, 8 + dx, 5 + dy, petal);
+      px(tile, 8, 5, core);
+    };
+    flower(23, '#ffffff', '#ffd23c');
+    flower(24, '#ffd62e', '#e08a00');
+    flower(25, '#b07cff', '#ffffff');
+    flower(26, '#ff4a4a', '#ffe070');
     return canvas;
   }
 
