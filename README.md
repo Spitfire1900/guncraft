@@ -14,9 +14,10 @@ Or open `index.html` from a local copy. There is no build step or install, and i
 
 | Input | Action |
 | --- | --- |
-| WASD / Space / Shift | move, jump, sprint |
+| WASD / Space / Shift / C | move, jump, sprint, crouch |
 | Left click | attack or dig |
-| Right click / Q | place a block / switch block type |
+| Right click | dig, whatever you're holding |
+| B / Q | place a block / switch block type |
 | 1–9 or wheel | switch weapon |
 | E | plant or defuse (hold) |
 | G | drop the cube |
@@ -26,6 +27,7 @@ Or open `index.html` from a local copy. There is no build step or install, and i
 
 - You always spawn with just a pickaxe.
 - Weapons are assembled from 2, 3 or 4 parts. More parts means more power.
+- Every arrow, bullet and pellet knocks out the block it hits (base walls in Castle siege excepted).
 - On death up to 4 parts drop, in pairs from one weapon, highest tier first and at most two per tier (a tier gives more only when the others run out). Everything else is destroyed.
 - Each part spawner always offers parts of the same weapon, and the part it shows changes every 2 minutes. A beacon is faint when you already hold that part.
 - Take the cube to the enemy target pad, hold E to plant, then keep it from being defused.
@@ -35,7 +37,7 @@ Or open `index.html` from a local copy. There is no build step or install, and i
 | --- | --- | --- |
 | 0 | Pickaxe | |
 | 2 | Sword | Bow |
-| 3 | War Hammer (smashes blocks) | Crossbow, Blunderbuss |
+| 3 | War Hammer (smashes blocks) | Rifle, Blunderbuss |
 | 4 | Power Drill (bores 3×3 tunnels) | Rocket Launcher (blows up blocks), Thunder Rail |
 
 Ammo refills slowly at your base, or by picking up a part of a weapon you already have.

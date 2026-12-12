@@ -12,9 +12,9 @@
   const SPOTS = [
     ['sword', 23, 4], ['bow', 41, 4], ['bow', 14, 9], ['sword', 50, 9],
     ['sword', 12, 24], ['bow', 52, 20], ['bow', 27, 24], ['sword', 38, 26],
-    ['hammer', 6, 30], ['crossbow', 58, 31], ['blunderbuss', 21, 35], ['hammer', 43, 37],
-    ['crossbow', 50, 26, G + 6], ['blunderbuss', 32, 28],
-    ['blunderbuss', 8, 16], ['hammer', 56, 15], ['crossbow', 32, 21],
+    ['hammer', 6, 30], ['rifle', 58, 31], ['blunderbuss', 21, 35], ['hammer', 43, 37],
+    ['rifle', 50, 26, G + 6], ['blunderbuss', 32, 28],
+    ['blunderbuss', 8, 16], ['hammer', 56, 15], ['rifle', 32, 21],
     ['drill', 13, 47], ['rocket', 56, 51], ['rail', 32, 45], ['rocket', 5, 51], ['drill', 59, 52],
   ];
   const nearSpot = (x, z, r) => SPOTS.some(([, sx, sz, fy]) => fy === undefined && Math.abs(sx - x) <= r && Math.abs(sz - z) <= r);
@@ -168,13 +168,13 @@
       fill(tx - 2, G + 5, tz - 2, tx + 2, G + 5, tz + 2, B.PLANKS);
       for (let i = 0; i < 5; i++) fill(tx - 8 + i + 1, G + 1, tz, tx - 8 + i + 1, G + 1 + i, tz, B.PLANKS);
 
-      // Sandy trench across mid-field.
+      // Shallow sandy trench across mid-field: crouch in it for cover, hop straight out of it.
       for (let x = 6; x < W - 6; x++) {
         if (Math.abs(x - 32) < 7 || (x > 16 && x < 22)) continue;
         const z = half - 15;
         const y = this.surface(x, z);
-        fill(x, G - 1, z, x, y + 6, z + 1, B.AIR);
-        fill(x, G - 2, z, x, G - 2, z + 1, B.SAND);
+        fill(x, G, z, x, y + 6, z + 1, B.AIR);
+        fill(x, G - 1, z, x, G - 1, z + 1, B.SAND);
       }
 
       // Buried vaults holding top-tier parts, each reached by a staircase.

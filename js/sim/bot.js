@@ -6,7 +6,7 @@
   const ROLES = ['attacker', 'attacker', 'support', 'support', 'defender'];
   // Ranges at which each weapon is worth using.
   const RANGE = {
-    pickaxe: [0, 4], sword: [0, 6], hammer: [0, 6], drill: [0, 6], bow: [3, 40], crossbow: [2, 55],
+    pickaxe: [0, 4], sword: [0, 6], hammer: [0, 6], drill: [0, 6], bow: [3, 40], rifle: [2, 70],
     blunderbuss: [0, 13], rocket: [6, 40], rail: [2, 75],
   };
 

@@ -18,6 +18,18 @@ const give = (a, w) => {
   if (WEAPONS[w].ammo) a.ammo[w] = WEAPONS[w].ammo;
 };
 const run = (game, seconds) => { for (let i = 0; i < seconds * 60; i++) game.update(1 / 60); };
+/** A cleared lane out from (10.5, 30.5), the player holding a weapon and facing +z down it. */
+const range = (w) => {
+  const g = fresh(), p = g.player, y = GC.GROUND + 1;
+  for (let x = 7; x <= 13; x++) for (let z = 28; z <= 42; z++) for (let dy = 0; dy < 6; dy++) g.world.set(x, y + dy, z, B.AIR);
+  for (let x = 7; x <= 13; x++) for (let z = 28; z <= 42; z++) g.world.set(x, y - 1, z, B.STONE);
+  give(p, w);
+  p.weapon = w;
+  p.protectT = 0;
+  Object.assign(p.pos, { x: 10.5, y, z: 30.5 });
+  p.yaw = Math.PI; p.pitch = 0;
+  return { g, p, y };
+};
 
 const tests = {
   'teams are you + 4 against 5, everyone with only a pickaxe'() {
@@ -47,14 +59,16 @@ const tests = {
   },
   'drops: one 2-, one 3- and two 4-part weapons give two of a random 4-part weapon and two of the 3-part'() {
     const g = fresh(), p = g.player, seen = new Set();
-    give(p, 'sword'); give(p, 'crossbow'); give(p, 'rocket'); give(p, 'rail');
+    give(p, 'sword'); give(p, 'rifle'); give(p, 'rocket'); give(p, 'rail');
     for (let i = 0; i < 20; i++) {
       g.pickups.length = 0;
       g.dropInventory(p);
-      const w = g.pickups.map((it) => it.weapon).sort();
-      assert.strictEqual(w.length, 4);
-      assert.deepStrictEqual(w.slice(0, 2), ['crossbow', 'crossbow']);
-      assert(w[2] === w[3] && ['rocket', 'rail'].includes(w[2]), w.join());
+      const all = g.pickups.map((it) => it.weapon);
+      assert.strictEqual(all.length, 4);
+      assert.strictEqual(all.filter((x) => x === 'rifle').length, 2);
+      const w = all.filter((x) => x !== 'rifle');
+      w.unshift('rifle', 'rifle');
+      assert(w[2] === w[3] && ['rocket', 'rail'].includes(w[2]), all.join());
       assert.strictEqual(new Set(g.pickups.map((it) => it.weapon + it.index)).size, 4);
       seen.add(w[2]);
     }
@@ -88,11 +102,11 @@ const tests = {
     g.brains.length = 0;
     const per = {};
     for (const s of g.spawners) per[s.weapon] = (per[s.weapon] || 0) + 1;
-    assert.deepStrictEqual(per, { sword: 8, bow: 8, hammer: 6, crossbow: 6, blunderbuss: 6, drill: 4, rocket: 4, rail: 4 });
+    assert.deepStrictEqual(per, { sword: 8, bow: 8, hammer: 6, rifle: 6, blunderbuss: 6, drill: 4, rocket: 4, rail: 4 });
     const shown = () => g.spawners.map((s) => s.pickup && s.pickup.weapon + ':' + s.pickup.index);
     assert(g.spawners.every((s) => s.pickup && s.pickup.weapon === s.weapon));
     // Mirrored spawners show both teams the same part; a weapon's spawners show different parts.
-    for (const w of ['hammer', 'crossbow', 'blunderbuss', 'rail']) {
+    for (const w of ['hammer', 'rifle', 'blunderbuss', 'rail']) {
       const units = new Map();
       for (const s of g.spawners.filter((s) => s.weapon === w)) {
         if (units.has(s.unit)) assert.strictEqual(units.get(s.unit), s.index);
@@ -107,7 +121,7 @@ const tests = {
     }
     const first = shown();
     // Take a part: it comes back the same part.
-    const s0 = g.spawners.find((s) => s.weapon === 'crossbow');
+    const s0 = g.spawners.find((s) => s.weapon === 'rifle');
     g.pickups.splice(g.pickups.indexOf(s0.pickup), 1);
     s0.pickup = null;
     s0.wait = 1;
@@ -181,11 +195,11 @@ const tests = {
   'collecting every part assembles the weapon'() {
     const g = fresh(), p = g.player;
     run(g, 0.5);
-    WEAPONS.crossbow.parts.forEach((_, index) => {
-      assert(!p.has('crossbow'));
-      g.collect(p, { type: 'part', weapon: 'crossbow', index });
+    WEAPONS.rifle.parts.forEach((_, index) => {
+      assert(!p.has('rifle'));
+      g.collect(p, { type: 'part', weapon: 'rifle', index });
     });
-    assert(p.has('crossbow') && p.ammo.crossbow === WEAPONS.crossbow.ammo);
+    assert(p.has('rifle') && p.ammo.rifle === WEAPONS.rifle.ammo);
   },
   'cube: take, plant on the enemy target, detonate, score'() {
     const g = fresh(), p = g.player;
@@ -274,6 +288,38 @@ const tests = {
     run(g, GC.RULES.respawn + 0.5);
     assert.strictEqual(p.blockCount(), 36);
   },
+  'every projectile knocks out the block it hits'() {
+    for (const w of ['bow', 'rifle', 'blunderbuss', 'rail']) {
+      const { g, p, y } = range(w);
+      g.world.set(10, y + 1, 36, B.STONE);
+      p.input.attack = true;
+      run(g, 0.05);
+      p.input.attack = false;
+      run(g, 1);
+      assert.strictEqual(g.world.get(10, y + 1, 36), B.AIR, w);
+      assert.strictEqual(p.ammo[w], WEAPONS[w].ammo - 1, w);
+    }
+  },
+  'right click digs with any weapon in hand, without firing it'() {
+    const { g, p, y } = range('bow');
+    g.world.set(10, y + 1, 32, B.STONE);
+    p.input.dig = true;
+    run(g, GC.BLOCKS[B.STONE].hardness + 0.2);
+    assert.strictEqual(g.world.get(10, y + 1, 32), B.AIR);
+    assert.strictEqual(p.ammo.bow, WEAPONS.bow.ammo);
+    assert(p.blocks.stone > 0);
+  },
+  'the mid-field trench is one step deep'() {
+    const g = fresh(), G = GC.GROUND;
+    let cols = 0;
+    for (const z of [GC.L / 2 - 15, GC.L / 2 + 14])
+      for (let x = 0; x < GC.W; x++) {
+        if (g.world.get(x, G - 1, z) !== B.SAND || g.world.get(x, G, z) !== B.AIR) continue;
+        cols++;
+        assert.strictEqual(g.world.surface(x, z), G - 1, `trench at ${x},${z}`);
+      }
+    assert(cols > 40, 'found the trench');
+  },
   'castle: team doors, walls that crack before they break'() {
     const g = fresh('castle'), p = g.player, y = GC.GROUND + 1;
     assert.strictEqual(g.world.get(22, y, 18), B.BLUEDOOR);
@@ -295,6 +341,22 @@ const tests = {
     assert.strictEqual(walls(), before);
     g.explode(at, 4, 2.4, 0, null, 'rocket');
     assert(walls() < before);
+  },
+  'castle: shots bounce off base walls'() {
+    const g = fresh('castle'), p = g.player, y = GC.GROUND + 1;
+    give(p, 'rifle');
+    p.weapon = 'rifle';
+    p.protectT = 0;
+    g.world.set(28, y + 1, 18, B.BLUEWALL);
+    for (let z = 19; z < 26; z++) for (let dy = 0; dy < 3; dy++) g.world.set(28, y + dy, z, B.AIR);
+    Object.assign(p.pos, { x: 28.5, y, z: 24.5 });
+    p.yaw = 0; p.pitch = 0; // towards -z
+    p.input.attack = true;
+    run(g, 0.05);
+    p.input.attack = false;
+    run(g, 0.5);
+    assert.strictEqual(p.ammo.rifle, WEAPONS.rifle.ammo - 1);
+    assert.strictEqual(g.world.get(28, y + 1, 18), B.BLUEWALL);
   },
   'bunker: bricks by the planted cube are tough, block the defuse, then vanish'() {
     const g = fresh('eco_bunker'), p = g.player, foe = g.actors[5];

@@ -200,11 +200,12 @@
       tone(v, 'sine', 480, 350, 0.25, 0.18);
       noise(v, 'bandpass', 3000, 1200, 2, 0.45, 0.2, 0.02, 0.03);
     }],
-    'use:crossbow': [48, 1, (v) => { // trigger click, then a hard wooden clack
-      noise(v, 'highpass', 4000, 4000, 1, 0.5, 0.018);
-      noise(v, 'bandpass', 1200, 600, 3, 1.4, 0.07, 0.045);
-      tone(v, 'square', 175, 65, 0.4, 0.13, 0.045);
-      noise(v, 'bandpass', 2600, 1400, 2, 0.35, 0.15, 0.06);
+    'use:rifle': [70, 1, (v) => { // sharp supersonic crack, a short boom, then the bolt cycling
+      noise(v, 'highpass', 3500, 1800, 0.7, 1.5, 0.05);
+      tone(v, 'sine', 170, 52, 0.85, 0.2);
+      noise(v, 'lowpass', 2600, 280, 0.7, 0.55, 0.5, 0.03, 0.01);
+      noise(v, 'bandpass', 2300, 1500, 4, 0.3, 0.05, 0.42);
+      noise(v, 'bandpass', 1700, 1200, 4, 0.3, 0.06, 0.55);
     }],
     'use:blunderbuss': [90, 1, (v) => { // fat powder boom with a smoky tail
       noise(v, 'lowpass', 6000, 400, 0.7, 1.4, 0.28);
@@ -230,13 +231,13 @@
     'hit:hammer': [45, 1, (v) => { tone(v, 'sine', 125, 38, 1, 0.4); noise(v, 'lowpass', 1100, 150, 1, 1, 0.18); ring(v, [320, 515], 0.3, 0.3); }],
     'hit:drill': [34, 1, (v) => { noise(v, 'bandpass', 2400, 1800, 5, 1.4, 0.09); tone(v, 'sawtooth', 170, 130, 0.3, 0.09); }],
     'hit:bow': [32, 1, (v) => { noise(v, 'bandpass', 800, 400, 2, 1.1, 0.06); tone(v, 'triangle', 330, 150, 0.45, 0.09); }],
-    'hit:crossbow': [34, 1, (v) => { noise(v, 'lowpass', 1800, 250, 1, 1.2, 0.1); tone(v, 'square', 130, 55, 0.35, 0.14); }],
+    'hit:rifle': [34, 1, (v) => { noise(v, 'lowpass', 1800, 250, 1, 1.2, 0.1); tone(v, 'square', 130, 55, 0.35, 0.14); }],
     'hit:blunderbuss': [34, 1, (v) => { grains(v, 6, 0.07, 1300, 2, 1.2, 0.035); tone(v, 'sine', 140, 70, 0.4, 0.1); }],
     'hit:rail': [40, 1, (v) => { grains(v, 10, 0.2, 5000, 5, 1.1, 0.022); tone(v, 'sawtooth', 900, 200, 0.3, 0.18); }],
 
     // Projectiles striking a block (rockets explode instead).
     'wall:bow': [28, 1, (v) => { tone(v, 'triangle', 520, 250, 0.5, 0.06); vibrato(v, tone(v, 'triangle', 190, 165, 0.35, 0.22, 0.02), 45, 20, 0.24); }],
-    'wall:crossbow': [30, 1, (v) => { noise(v, 'bandpass', 1900, 1000, 5, 1.6, 0.06); tone(v, 'square', 260, 110, 0.25, 0.08); }],
+    'wall:rifle': [30, 1, (v) => { noise(v, 'bandpass', 1900, 1000, 5, 1.6, 0.06); tone(v, 'sine', 2800, 1300, 0.18, 0.22, 0.01); }],
     'wall:blunderbuss': [28, 1, (v) => { grains(v, 7, 0.1, 3000, 4, 1, 0.022); }],
     'wall:rail': [40, 1, (v) => { noise(v, 'highpass', 6000, 3000, 0.7, 0.7, 0.22); tone(v, 'square', 2400, 300, 0.15, 0.16); }],
 
@@ -278,9 +279,9 @@
   // deliberately far quieter than either.
   const LEVEL = {
     'use:pickaxe': 1.07, 'use:sword': 1.05, 'use:hammer': 1.01, 'use:drill': 1.23, 'use:bow': 0.49,
-    'use:crossbow': 0.91, 'use:blunderbuss': 0.5, 'use:rocket': 0.85, 'use:rail': 0.51, 'hit:pickaxe': 0.4,
-    'hit:sword': 0.34, 'hit:hammer': 0.34, 'hit:drill': 1.12, 'hit:bow': 0.93, 'hit:crossbow': 0.58,
-    'hit:blunderbuss': 0.78, 'hit:rail': 1.2, 'wall:bow': 0.49, 'wall:crossbow': 0.73, 'wall:blunderbuss': 1.5,
+    'use:rifle': 0.91, 'use:blunderbuss': 0.5, 'use:rocket': 0.85, 'use:rail': 0.51, 'hit:pickaxe': 0.4,
+    'hit:sword': 0.34, 'hit:hammer': 0.34, 'hit:drill': 1.12, 'hit:bow': 0.93, 'hit:rifle': 0.58,
+    'hit:blunderbuss': 0.78, 'hit:rail': 1.2, 'wall:bow': 0.49, 'wall:rifle': 0.73, 'wall:blunderbuss': 1.5,
     'wall:rail': 0.29, 'dig:pickaxe': 0.4, 'dig:sword': 1.26, 'dig:drill': 0.58, smash: 0.42, explosion: 0.44,
     confirm: 0.43, hurt: 0.61, pickup: 0.43, assemble: 0.49, alarm: 0.74, beep: 0.46, cube: 0.39, empty: 0.49,
     'step:grass': 0.14, 'land:grass': 0.34, 'block:grass': 0.75, 'break:grass': 0.91, 'place:grass': 0.47,

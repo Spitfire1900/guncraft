@@ -158,7 +158,8 @@
     p.input.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
     p.input.crouch = keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight');
     p.input.attack = mouse.left;
-    p.input.place = mouse.right;
+    p.input.dig = mouse.right; // right click always digs, so a bow or gun never leaves you stuck
+    p.input.place = keys.has('KeyB');
     p.input.interact = keys.has('KeyE');
   }
 

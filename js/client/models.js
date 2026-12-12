@@ -468,26 +468,26 @@
       part(g, cone(0.035, 0.09, 4), steel, 0.04, 0.02, -0.71);
       bx(g, 0.004, 0.06, 0.1, mat(0xeeeeee), 0.04, 0.02, -0.1);
       bx(g, 0.06, 0.004, 0.1, mat(0xeeeeee), 0.04, 0.02, -0.1);
-    } else if (id === 'crossbow') {
-      const prod = metal(c, 70);
-      bx(g, 0.08, 0.1, 0.58, wood, 0, 0, -0.18);
-      bx(g, 0.1, 0.16, 0.2, wood, 0, -0.04, 0.17, 0.2, 0, 0);       // butt
-      bx(g, 0.104, 0.03, 0.2, woodDark, 0, 0.01, 0.17, 0.2, 0, 0);
-      bx(g, 0.05, 0.02, 0.5, steelDark, 0, 0.06, -0.2);              // rail
-      bx(g, 0.04, 0.12, 0.05, steelDark, 0, -0.1, -0.02, 0.4, 0, 0); // trigger guard
-      bx(g, 0.1, 0.1, 0.08, steelDark, 0, 0.02, -0.44);              // prod mount
-      let tip;
-      for (const s of [1, -1]) {
-        tip = limb(g, 'x', s, 5, 0.06, 0.009, 0.06, 0.04, prod, -0.44);
-        bx(g, 0.04, 0.05, 0.04, steelDark, tip.tip, 0, tip.z);
-        const len = Math.hypot(tip.tip, tip.z + 0.2);
-        bx(g, len, 0.008, 0.008, mat(0x2a2a2a), tip.tip / 2, 0.06, (tip.z - 0.2) / 2, 0, -Math.atan2(-(tip.z + 0.2), tip.tip) * s * s, 0);
-      }
-      for (const s of [1, -1]) bx(g, 0.016, 0.1, 0.016, steel, s * 0.05, 0.0, -0.53);   // stirrup
-      bx(g, 0.116, 0.016, 0.016, steel, 0, -0.05, -0.53);
-      bx(g, 0.022, 0.022, 0.36, woodLight, 0, 0.08, -0.36);          // loaded bolt
-      part(g, cone(0.03, 0.08, 4), glow(c), 0, 0.08, -0.58);
-      bx(g, 0.004, 0.05, 0.07, mat(c), 0, 0.1, -0.21);
+    } else if (id === 'rifle') {
+      // Bolt-action rifle: walnut stock, long blued barrel, a scope and a glowing muzzle band.
+      const blued = metal(0x2b3038, 70), accent = metal(c, 70);
+      bx(g, 0.08, 0.1, 0.5, wood, 0, -0.02, -0.12);                  // fore-end
+      bx(g, 0.09, 0.17, 0.22, wood, 0, -0.07, 0.24, 0.22, 0, 0);     // butt
+      bx(g, 0.094, 0.03, 0.22, woodDark, 0, -0.01, 0.24, 0.22, 0, 0);
+      bx(g, 0.096, 0.17, 0.02, mat(0x26282c), 0, -0.1, 0.355, 0.22, 0, 0); // butt plate
+      bx(g, 0.06, 0.12, 0.07, wood, 0, -0.1, 0.06, 0.45, 0, 0);       // pistol grip
+      bx(g, 0.07, 0.07, 0.26, blued, 0, 0.05, 0.02);                  // receiver
+      part(g, cyl(0.022, 0.026, 0.72, 10), blued, 0, 0.05, -0.47);   // barrel
+      part(g, cyl(0.03, 0.03, 0.05, 10), accent, 0, 0.05, -0.79);    // muzzle band
+      part(g, cyl(0.02, 0.02, 0.051, 10), glow(0x0a0c10), 0, 0.05, -0.791);
+      bx(g, 0.016, 0.016, 0.07, steel, 0.06, 0.06, 0.08);              // bolt handle
+      part(g, ball(0.022), steel, 0.09, 0.05, 0.08);
+      bx(g, 0.04, 0.12, 0.05, steelDark, 0, -0.08, -0.0, 0.4, 0, 0); // trigger guard
+      for (const z of [-0.06, 0.1]) bx(g, 0.02, 0.05, 0.02, blued, 0, 0.1, z); // scope mounts
+      part(g, cyl(0.035, 0.035, 0.3, 10), blued, 0, 0.14, 0.02);      // scope
+      part(g, cyl(0.045, 0.035, 0.06, 10), blued, 0, 0.14, -0.15);
+      part(g, cyl(0.036, 0.036, 0.061, 10), glow(c), 0, 0.14, -0.151); // lens glint
+      bx(g, 0.084, 0.012, 0.3, accent, 0, -0.03, -0.12);              // accent stripe
     } else if (id === 'blunderbuss') {
       bx(g, 0.09, 0.13, 0.32, wood, 0, -0.02, 0.02);
       bx(g, 0.1, 0.2, 0.18, wood, 0, -0.08, 0.2, 0.35, 0, 0);
@@ -552,13 +552,17 @@
       bx(g, 0.12, 0.12, 1.8, light(c, 0.45), 0, 0, 0.1);
       bx(g, 0.24, 0.24, 1.0, light(c, 0.15), 0, 0, 0.2);
     } else {
-      const bolt = type === 'crossbow';
-      bx(g, bolt ? 0.04 : 0.03, bolt ? 0.04 : 0.03, bolt ? 0.55 : 0.7, mat(0xcaa472), 0, 0, 0);
-      part(g, cone(bolt ? 0.045 : 0.04, 0.12, 4), bolt ? glow(c) : metal(0xc4ccd4, 90), 0, 0, bolt ? -0.33 : -0.4);
-      const fl = mat(bolt ? c : 0xf2f2f2);
-      bx(g, 0.004, 0.08, 0.14, fl, 0, 0, bolt ? 0.22 : 0.29);
-      bx(g, 0.08, 0.004, 0.14, fl, 0, 0, bolt ? 0.22 : 0.29);
-      if (bolt) bx(g, 0.03, 0.03, 0.9, light(c, 0.35), 0, 0, 0.5);
+      if (type === 'rifle') {
+        part(g, ball(0.03), glow(0xeafffd), 0, 0, 0);               // bright round
+        bx(g, 0.025, 0.025, 1.4, light(c, 0.55), 0, 0, 0.7);         // tracer streak
+        bx(g, 0.06, 0.06, 0.8, light(c, 0.18), 0, 0, 0.45);
+      } else {
+        bx(g, 0.03, 0.03, 0.7, mat(0xcaa472), 0, 0, 0);
+        part(g, cone(0.04, 0.12, 4), metal(0xc4ccd4, 90), 0, 0, -0.4);
+        const fl = mat(0xf2f2f2);
+        bx(g, 0.004, 0.08, 0.14, fl, 0, 0, 0.29);
+        bx(g, 0.08, 0.004, 0.14, fl, 0, 0, 0.29);
+      }
     }
     return g;
   }

@@ -960,14 +960,14 @@
     impact(pos, weapon) {
       this.burst(pos, 0xb8b0a4, 3, 1.5, 0.07);
       this.puff(pos, 0xcfc6b8, 0.3, 0.6, 1.0, 0.5, false, { x: 0, y: 0.4, z: 0 });
-      const hot = weapon === 'rail' ? 0xc77dff : weapon === 'crossbow' ? 0x35c9c0 : 0xffc060;
+      const hot = weapon === 'rail' ? 0xc77dff : weapon === 'rifle' ? 0x35c9c0 : 0xffc060;
       this.sparks(pos, hot, weapon === 'blunderbuss' ? 2 : 6, 4);
       if (weapon === 'rail') this.puff(pos, hot, 0.3, 0.3, 1.6, 0.9, true);
     }
 
     /** Muzzle flash for a ranged shot: in the first-person hand for the viewer, at the barrel for everyone else. */
     muzzle(actor, weapon, isViewer) {
-      const color = { blunderbuss: 0xffb050, rocket: 0xff8a30, rail: 0xd090ff, crossbow: 0x60e0d8 }[weapon];
+      const color = { blunderbuss: 0xffb050, rocket: 0xff8a30, rail: 0xd090ff, rifle: 0x60e0d8 }[weapon];
       if (!color) return;
       if (isViewer) { this.flashT = 0.07; this.flashColor = color; return; }
       const e = actor.eye(), d = GC.lookDir(actor.yaw, actor.pitch);

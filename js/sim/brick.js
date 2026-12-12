@@ -88,6 +88,13 @@
       } else if (this.stamp) this.decaying.set(i, { cell: [x, y, z], at: game.elapsed });
     }
 
+    /** Base walls and doors shrug off bullets, arrows and bolts: only rockets and tools get through. */
+    shotProof(x, y, z) {
+      if (!this.forts) return false;
+      const id = this.game.world.get(x, y, z);
+      return id === B.BLUEWALL || id === B.REDWALL || id === B.BLUEDOOR || id === B.REDDOOR;
+    }
+
     /** The first rocket to reach a base wall or door only cracks it. */
     survivesBlast(x, y, z) {
       if (!this.forts) return false;

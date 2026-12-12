@@ -64,7 +64,7 @@
       this.channel = null;
       this.lastDrop = null;
       this.crouching = false;
-      this.input = { forward: 0, strafe: 0, jump: false, sprint: false, crouch: false, attack: false, place: false, interact: false, mineCell: null };
+      this.input = { forward: 0, strafe: 0, jump: false, sprint: false, crouch: false, attack: false, dig: false, place: false, interact: false, mineCell: null };
     }
     eye() { return { x: this.pos.x, y: this.pos.y + (this.crouching ? CROUCH.eye : EYE), z: this.pos.z }; }
     /** Height of the body you can hit, and where the head starts. */
@@ -396,7 +396,13 @@
           } else if (hit) {
             const head = p.pos.y > hit.actor.headY();
             this.damage(hit.actor, w.dmg * (head ? w.head : 1), p.owner, p.type);
-          } else if (wall) this.emit('impact', { pos: { ...p.pos }, block: wall.id, weapon: p.type, by: p.owner.id });
+          } else if (wall) {
+            this.emit('impact', { pos: { ...p.pos }, block: wall.id, weapon: p.type, by: p.owner.id });
+            // Every shot that lands on a block knocks it out.
+            if (this.world.breakable(wall.x, wall.y, wall.z) && !(this.brick && this.brick.shotProof(wall.x, wall.y, wall.z))) {
+              this.breakBlock(p.owner, wall.x, wall.y, wall.z);
+            }
+          }
           this.projectiles.splice(i, 1);
         }
       }
@@ -542,8 +548,15 @@
         }
       }
 
+      // Right click digs whatever is in hand: melee tools at their own pace, anything ranged like a pickaxe.
+      if (inp.dig && !inp.attack && !mineTarget) {
+        const eye = a.eye(), dir = GC.lookDir(a.yaw, a.pitch);
+        const wall = this.world.raycast(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, REACH);
+        if (wall && this.world.breakable(wall.x, wall.y, wall.z)) mineTarget = { x: wall.x, y: wall.y, z: wall.z };
+      }
+
       // The hammer doesn't chip away: each swing shatters a whole chunk.
-      if (w.smash && inp.attack && a.cooldown <= 0) {
+      if (w.smash && (inp.attack || inp.dig) && a.cooldown <= 0) {
         const eye = a.eye(), dir = GC.lookDir(a.yaw, a.pitch);
         const wall = this.world.raycast(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, w.range + 0.5);
         const cell = mineTarget || (wall && GC.BLOCKS[wall.id].hardness < Infinity ? wall : null);
