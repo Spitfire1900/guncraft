@@ -393,25 +393,39 @@
     const shirt = team === 0 ? 0x3d6bff : 0xe0443a;
     const pants = team === 0 ? 0x27387a : 0x6e2622;
     const skin = 0xd9a47a;
-    const limb = (x, y, w, h, color) => {
+    const trim = team === 0 ? 0x1c2a66 : 0x5a1a17;
+    const limb = (x, y, w, h, color, tail, cuff) => {
       const pivot = new THREE.Group();
       pivot.position.set(x, y, 0);
       box(pivot, w, h, w, color, 0, -h / 2, 0);
+      if (tail) box(pivot, w + 0.03, 0.17, w + 0.05, tail, 0, -h + 0.085, -0.01); // boots / gloves
+      if (cuff) box(pivot, w + 0.03, 0.08, w + 0.03, cuff, 0, -h + 0.22, 0);
       root.add(pivot);
       return pivot;
     };
-    const legL = limb(-0.13, 0.7, 0.23, 0.7, pants);
-    const legR = limb(0.13, 0.7, 0.23, 0.7, pants);
+    const legL = limb(-0.13, 0.7, 0.23, 0.7, pants, 0x3a2a20);
+    const legR = limb(0.13, 0.7, 0.23, 0.7, pants, 0x3a2a20);
     box(root, 0.5, 0.66, 0.27, shirt, 0, 1.03, 0);
-    const armL = limb(-0.36, 1.34, 0.2, 0.62, shirt);
-    const armR = limb(0.36, 1.34, 0.2, 0.62, shirt);
+    box(root, 0.52, 0.09, 0.29, 0x3a2a20, 0, 0.74, 0);      // belt
+    box(root, 0.09, 0.1, 0.03, 0xd4a62a, 0, 0.74, -0.15);   // buckle
+    box(root, 0.42, 0.3, 0.05, trim, 0, 1.16, -0.15);       // chest plate
+    box(root, 0.16, 0.1, 0.05, 0xd8dde4, 0, 1.28, -0.17);   // plate highlight
+    const armL = limb(-0.36, 1.34, 0.2, 0.62, shirt, skin, trim);
+    const armR = limb(0.36, 1.34, 0.2, 0.62, shirt, skin, trim);
+    box(armL, 0.27, 0.12, 0.27, trim, 0, 0.0, 0);           // shoulder pads
+    box(armR, 0.27, 0.12, 0.27, trim, 0, 0.0, 0);
     const head = new THREE.Group();
     head.position.set(0, 1.58, 0);
     root.add(head);
     box(head, 0.44, 0.44, 0.44, skin, 0, 0, 0);
     box(head, 0.47, 0.13, 0.47, shirt, 0, 0.19, 0); // team helmet
-    box(head, 0.08, 0.06, 0.02, 0x222222, -0.1, 0.02, -0.225);
-    box(head, 0.08, 0.06, 0.02, 0x222222, 0.1, 0.02, -0.225);
+    box(head, 0.1, 0.07, 0.02, 0xffffff, -0.1, 0.02, -0.225);
+    box(head, 0.1, 0.07, 0.02, 0xffffff, 0.1, 0.02, -0.225);
+    box(head, 0.05, 0.06, 0.025, 0x2a3d7a, -0.1, 0.02, -0.232);
+    box(head, 0.05, 0.06, 0.025, 0x2a3d7a, 0.1, 0.02, -0.232);
+    box(head, 0.14, 0.03, 0.02, 0x7a3a2a, 0, -0.1, -0.225); // mouth
+    box(head, 0.47, 0.2, 0.1, 0x4a3020, 0, 0.1, 0.19);      // hair at the back
+    box(head, 0.06, 0.09, 0.06, 0xc48a60, 0, -0.04, -0.24);  // nose
     const hand = new THREE.Group();
     hand.position.set(0, -0.58, -0.06);
     armR.add(hand);
