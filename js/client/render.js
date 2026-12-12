@@ -271,6 +271,21 @@
         m.position.set(x, height / 2, z);
         m.castShadow = m.receiveShadow = true;
         this.scene.add(m);
+        // Wooden fence on top: posts every two blocks with two rails.
+        const wood = new THREE.MeshLambertMaterial({ color: 0xa87c48 });
+        const len = Math.max(w, d), alongX = w > d;
+        for (const ry of [0.45, 1.0]) {
+          const rail = new THREE.Mesh(M.geo(alongX ? len : 0.18, 0.2, alongX ? 0.18 : len), wood);
+          rail.position.set(x, height + ry, z);
+          rail.castShadow = true;
+          this.scene.add(rail);
+        }
+        for (let i = 0; i <= len; i += 2) {
+          const post = new THREE.Mesh(M.geo(0.3, 1.4, 0.3), wood);
+          post.position.set(alongX ? x - len / 2 + i : x, height + 0.7, alongX ? z : z - len / 2 + i);
+          post.castShadow = true;
+          this.scene.add(post);
+        }
       }
     }
 

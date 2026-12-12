@@ -106,10 +106,24 @@
         if (Math.abs(x - 32) < 5) continue;
         const y = this.surface(x, z) + 1;
         const th = 3 + Math.floor(rand() * 2);
+        if ((x + z) % 3 === 0) {
+          // Pine: a tall trunk wrapped in tapering tiers of needles.
+          const top = y + th + 4;
+          for (let t = 0; t < 4; t++) {
+            const r = 3 - t;
+            const ly = top - t * 2 - 1;
+            fill(x - r, ly, z - Math.max(1, r - 1), x + r, ly + 1, z + Math.max(1, r - 1), B.LEAVES);
+            fill(x - Math.max(1, r - 1), ly, z - r, x + Math.max(1, r - 1), ly + 1, z + r, B.LEAVES);
+          }
+          fill(x, top + 1, z, x, top + 1, z, B.LEAVES);
+          fill(x, y, z, x, top, z, B.WOOD);
+          continue;
+        }
         fill(x - 2, y + th - 1, z - 1, x + 2, y + th, z + 1, B.LEAVES);
         fill(x - 1, y + th - 1, z - 2, x + 1, y + th, z + 2, B.LEAVES);
-        fill(x - 1, y + th + 1, z - 1, x + 1, y + th + 1, z + 1, B.LEAVES);
-        fill(x, y, z, x, y + th, z, B.WOOD);
+        fill(x - 2, y + th + 1, z - 2, x + 2, y + th + 1, z + 2, B.LEAVES);
+        fill(x - 1, y + th + 2, z - 1, x + 1, y + th + 2, z + 1, B.LEAVES);
+        fill(x, y, z, x, y + th + 1, z, B.WOOD);
       }
 
       // Ruined walls for cover.
