@@ -352,14 +352,19 @@
     const wood = 0x8b5a2b, dark = 0x4a3320, iron = 0xb8c0c8, steel = 0x6b7280;
     const c = GC.WEAPONS[id].color;
     if (id === 'pickaxe') {
-      box(g, 0.06, 0.06, 0.75, wood, 0, 0, -0.25);
-      box(g, 0.09, 0.14, 0.11, steel, 0, 0, -0.6);
-      // Two picks stepping back towards the grip, giving the head its curve.
+      const haft = 0xb5692a, band = 0x7a8089, bright = 0xe4e8ee, mid = 0xaeb4bd;
+      box(g, 0.085, 0.085, 0.82, haft, 0, 0, -0.28);
+      box(g, 0.095, 0.095, 0.2, 0x5a3a1c, 0, 0, 0.1);              // grip wrap
+      for (const z of [0.04, 0.1, 0.16]) box(g, 0.1, 0.1, 0.02, 0x3a2410, 0, 0, z);
+      box(g, 0.13, 0.19, 0.14, band, 0, 0, -0.66);                  // socket
+      box(g, 0.15, 0.05, 0.05, bright, 0, 0.1, -0.7);
       for (const s of [1, -1]) {
-        box(g, 0.065, 0.13, 0.085, iron, 0, s * 0.13, -0.585);
-        box(g, 0.05, 0.11, 0.065, iron, 0, s * 0.235, -0.545);
-        box(g, 0.035, 0.08, 0.045, iron, 0, s * 0.31, -0.495);
+        box(g, 0.1, 0.17, 0.12, mid, 0, s * 0.17, -0.66);
+        box(g, 0.085, 0.14, 0.1, bright, 0, s * 0.3, -0.6);
+        box(g, 0.065, 0.11, 0.085, mid, 0, s * 0.41, -0.53);
+        box(g, 0.045, 0.08, 0.065, bright, 0, s * 0.5, -0.46);
       }
+      for (const z of [-0.4, -0.5]) box(g, 0.1, 0.1, 0.03, band, 0, 0, z);   // haft bands
     } else if (id === 'sword') {
       box(g, 0.05, 0.05, 0.18, dark, 0, 0, 0.02);
       box(g, 0.24, 0.06, 0.05, 0xd4a62a, 0, 0, -0.1);
