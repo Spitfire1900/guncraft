@@ -106,6 +106,8 @@
         if (Math.abs(x - 32) < 5) continue;
         const y = this.surface(x, z) + 1;
         const th = 3 + Math.floor(rand() * 2);
+        // Keep a clearing around the shrine so it stands open under the sky, trees framing it at the sides.
+        if (Math.abs(x - 32) < 14 && z > half - 24) continue;
         if ((x + z) % 3 === 0) {
           // Pine: a tall trunk wrapped in tapering tiers of needles.
           const top = y + th + 4;
