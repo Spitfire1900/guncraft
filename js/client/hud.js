@@ -115,7 +115,7 @@
       this.deathInfo = `<h2>${killer && killer !== me ? `${killer.name} got you` : 'You died'}</h2>
         <p>with ${CAUSE(cause)}</p>
         <p class="drop">${got.length ? 'Dropped here: ' + got.join(', ') : 'You had nothing to drop.'}</p>
-        ${d.destroyed ? `<p class="lost">${d.destroyed} other item${d.destroyed > 1 ? 's were' : ' was'} destroyed.</p>` : ''}`;
+        ${d.destroyed ? `<p class="lost">${d.destroyed} less valuable item${d.destroyed > 1 ? 's were' : ' was'} destroyed.</p>` : ''}`;
     }
 
     objective(viewer) {

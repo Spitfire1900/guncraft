@@ -228,22 +228,18 @@
     }
 
     /**
-     * Random parts hit the ground and the rest is destroyed, so every tier's parts stay in
-     * circulation in proportion to how many are carried. Block stacks, biggest first, fill any
-     * slots left when there are too few parts.
+     * The most valuable items hit the ground and the rest is destroyed. Parts of higher-tier
+     * weapons are worth most, then parts of finished weapons; block stacks come last.
      */
     dropInventory(a) {
-      const parts = [...a.parts].map((key) => {
+      const items = [...a.parts].map((key) => {
         const [weapon, index] = key.split(':');
-        return { weapon, index: +index };
+        const value = WEAPONS[weapon].parts.length * 100 + (a.has(weapon) ? 50 : 0) + a.partCount(weapon) * 10 +
+          GC.WEAPON_ORDER.indexOf(weapon);
+        return { weapon, index: +index, value };
       });
-      for (let i = parts.length - 1; i > 0; i--) { // seeded shuffle keeps matches reproducible
-        const j = Math.floor(this.rand() * (i + 1));
-        [parts[i], parts[j]] = [parts[j], parts[i]];
-      }
-      const stacks = GC.MATERIALS.filter((m) => a.blocks[m]).map((m) => ({ material: m, count: a.blocks[m] }))
-        .sort((p, q) => q.count - p.count);
-      const items = [...parts, ...stacks];
+      for (const m of GC.MATERIALS) if (a.blocks[m]) items.push({ material: m, count: a.blocks[m], value: a.blocks[m] / 100 });
+      items.sort((p, q) => q.value - p.value);
 
       const scatter = () => {
         const x = a.pos.x + (this.rand() - 0.5) * 2, z = a.pos.z + (this.rand() - 0.5) * 2;
