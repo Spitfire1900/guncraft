@@ -194,6 +194,7 @@
       this.rebuild(Infinity);
       this.buildWalls();
       this.buildScenery();
+      this.buildHorizon();
 
       this.avatars = new Map();
       for (const a of game.actors) this.addAvatar(a);
@@ -377,6 +378,51 @@
     }
 
     /** Scenery beyond the fence: meadow, a lake and rolling hills in the haze. */
+    /** Painted far landscape: a ring of hazy wooded hills with open water at their feet, always on the horizon. */
+    buildHorizon() {
+      const c = document.createElement('canvas');
+      c.width = 2048;
+      c.height = 256;
+      const ctx = c.getContext('2d'), rand = GC.rng(41);
+      const ridge = (base, amp, freq, phase, color, bumps) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, 256);
+        for (let x = 0; x <= 2048; x += 4) {
+          // Wrap exactly so the ring has no seam.
+          const t = x / 2048 * Math.PI * 2;
+          let y = base - amp * (0.55 * Math.sin(t * freq + phase) + 0.3 * Math.sin(t * freq * 2.3 + phase * 1.7) + 0.15 * Math.sin(t * freq * 5 + phase));
+          if (bumps) y -= Math.abs(Math.sin(x * 0.21 + phase)) * bumps;   // tree crowns along the crest
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(2048, 256);
+        ctx.fill();
+      };
+      ridge(150, 46, 3, 0.4, 'rgba(150,178,200,1)', 2);   // farthest hills, almost sky-coloured
+      ridge(172, 34, 5, 1.9, 'rgba(112,148,140,1)', 4);
+      ridge(192, 22, 7, 3.1, 'rgba(84,122,92,1)', 6);     // nearest wooded ridge
+      // Open water below the hills, with sun glints.
+      const g = ctx.createLinearGradient(0, 200, 0, 256);
+      g.addColorStop(0, 'rgb(120,170,214)');
+      g.addColorStop(1, 'rgb(60,120,190)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 204, 2048, 52);
+      ctx.fillStyle = 'rgba(255,248,220,0.7)';
+      for (let i = 0; i < 260; i++) ctx.fillRect(rand() * 2048, 206 + rand() * 46, 3 + rand() * 10, 1);
+      ctx.fillStyle = 'rgba(70,100,70,1)';
+      ctx.fillRect(0, 200, 2048, 5);                       // far shoreline
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.repeat.x = 3;
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(330, 330, 46, 64, 1, true), new THREE.MeshBasicMaterial({
+        map: tex, transparent: true, side: THREE.BackSide, depthWrite: false, fog: false, color: 0xe8eef4 }));
+      ring.geometry.translate(0, 20, 0);                   // water sits just below eye level, hills rise above
+      ring.renderOrder = -9;
+      ring.frustumCulled = false;
+      this.horizon = ring;
+      this.scene.add(ring);
+    }
+
     buildScenery() {
       const rand = GC.rng(21), G = GC.GROUND + 1;
       const grass = new THREE.MeshLambertMaterial({ color: 0x86a63e });
@@ -469,17 +515,6 @@
       cg.setAttribute('normal', new THREE.Float32BufferAttribute(cn, 3));
       cg.setIndex(ci);
       this.scene.add(new THREE.Mesh(cg, this.decorMat));
-      const hillMat = new THREE.MeshLambertMaterial({ map: tileTex(6, 10), color: 0xa8b888 });
-      for (let i = 0; i < 26; i++) {
-        const a = rand() * Math.PI * 2, dist = 150 + rand() * 80;
-        const hx = W / 2 + Math.cos(a) * dist, hz = L / 2 + Math.sin(a) * dist;
-        for (let k = 0; k < 4; k++) {
-          const m = new THREE.Mesh(GC.models.geo(1, 1, 1), hillMat);
-          m.scale.set(46 - k * 9, 7 + k * 6, 46 - k * 9);
-          m.position.set(hx, G + (7 + k * 6) / 2 - 3, hz);
-          this.scene.add(m);
-        }
-      }
     }
 
     buildChunk(cx, cz) {
@@ -1104,6 +1139,7 @@
       this.updateHand(dt, viewer);
       const cp = this.camera.position;
       this.sky.position.copy(cp);
+      this.horizon.position.set(cp.x, GC.GROUND + 1, cp.z);
       const t = new THREE.Vector3(Math.round(cp.x), Math.round(cp.y), Math.round(cp.z));
       this.sun.target.position.copy(t);
       this.sun.position.copy(t).addScaledVector(this.sunDir, 90);
