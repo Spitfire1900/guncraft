@@ -141,7 +141,7 @@
       const haze = 0xa9cfee;
       this.scene.fog = new THREE.Fog(haze, 110, 320);
       this.scene.add(new THREE.HemisphereLight(0xbfd6f2, 0x9a8a6a, 1.55));
-      this.sunDir = new THREE.Vector3(-0.5, 0.55, 0.7).normalize();
+      this.sunDir = new THREE.Vector3(-0.7, 0.68, -0.3).normalize();
       this.sun = new THREE.DirectionalLight(0xffd29a, 5.2);
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(2048, 2048);
