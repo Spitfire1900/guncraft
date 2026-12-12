@@ -195,12 +195,17 @@
       this.effects = [];
 
       this.cubeGroup = new THREE.Group();
-      this.cubeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7),
+      this.cubeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.85),
         new THREE.MeshLambertMaterial({ color: 0xffd23c, emissive: 0x7a5200 }));
       this.cubeMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(this.cubeMesh.geometry),
         new THREE.LineBasicMaterial({ color: 0xfff6c0 })));
       this.cubeBeam = this.beam(0xffc21a, 0.26, 90, 0.42);
-      this.cubeGroup.add(this.cubeMesh, this.cubeBeam);
+      this.cubeBeam.position.y += 1.0; // rise from the cube's top so it doesn't wash the cube out
+      // Warm glow around the cube itself, like light pouring off a hot gold block.
+      this.cubeGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.softTexture(), color: 0xffa820, transparent: true,
+        opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      this.cubeGlow.scale.setScalar(3.2);
+      this.cubeGroup.add(this.cubeMesh, this.cubeBeam, this.cubeGlow);
       this.scene.add(this.cubeGroup);
 
       // Beacons over the two target pads.
@@ -983,11 +988,12 @@
       this.cubeGroup.visible = c.state !== 'exploded' && c.state !== 'carried';
       this.cubeGroup.position.set(c.pos.x, c.pos.y, c.pos.z);
       this.cubeMesh.position.y = 0.5 + Math.sin(this.game.elapsed * 2.5) * 0.08;
+      this.cubeGlow.position.y = this.cubeMesh.position.y;
       this.cubeMesh.rotation.y = this.game.elapsed * 1.2;
       if (c.state === 'planted') {
         const rate = c.fuse < 10 ? 12 : 4;
         this.cubeMesh.material.emissive.setHex(Math.sin(this.game.elapsed * rate) > 0 ? 0xcc2200 : 0x7a5200);
-      } else this.cubeMesh.material.emissive.setHex(0x7a5200);
+      } else this.cubeMesh.material.emissive.setHex(0xb07800);
     }
 
     setView(viewer) {

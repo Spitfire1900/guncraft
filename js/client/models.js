@@ -563,49 +563,71 @@
     return g;
   }
 
+  /** Pixel-noise fabric shared by every character part, so outfits read like a block-game skin rather than flat paint. */
+  let clothTex = null;
+  const cloth = (color) => cached(`t${color}`, () => {
+    if (!clothTex) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 16;
+      const ctx = c.getContext('2d'), rand = GC.rng(31);
+      for (let y = 0; y < 16; y++)
+        for (let x = 0; x < 16; x++) {
+          let v = 0.84 + rand() * 0.16 - (x % 4 === 0 ? 0.04 : 0);
+          if (y === 0 || y === 15) v -= 0.12;                 // seams at the edges of each part
+          const g = Math.round(GC.clamp(v, 0, 1) * 255);
+          ctx.fillStyle = `rgb(${g},${g},${g})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      clothTex = new THREE.CanvasTexture(c);
+      clothTex.magFilter = THREE.NearestFilter;
+    }
+    return new THREE.MeshLambertMaterial({ color, map: clothTex });
+  });
+  const tb = (parent, w, h, d, color, x, y, z) => bx(parent, w, h, d, cloth(color), x, y, z);
+
   /** Blocky humanoid. Origin at the feet, facing -z. */
   function humanoid(team) {
     const root = new THREE.Group();
-    const shirt = team === 0 ? 0x3d6bff : 0xe0443a;
-    const pants = team === 0 ? 0x27387a : 0x6e2622;
+    const shirt = team === 0 ? 0x2c5cf0 : 0xd8342a;
+    const pants = team === 0 ? 0x1f2f78 : 0x641c18;
     const skin = 0xd9a47a;
     const trim = team === 0 ? 0x1c2a66 : 0x5a1a17;
     const limb = (x, y, w, h, color, tail, cuff) => {
       const pivot = new THREE.Group();
       pivot.position.set(x, y, 0);
-      box(pivot, w, h, w, color, 0, -h / 2, 0);
-      if (tail) box(pivot, w + 0.03, 0.17, w + 0.05, tail, 0, -h + 0.085, -0.01); // boots / gloves
-      if (cuff) box(pivot, w + 0.03, 0.08, w + 0.03, cuff, 0, -h + 0.22, 0);
+      tb(pivot, w, h, w, color, 0, -h / 2, 0);
+      if (tail) tb(pivot, w + 0.03, 0.17, w + 0.05, tail, 0, -h + 0.085, -0.01); // boots / gloves
+      if (cuff) tb(pivot, w + 0.03, 0.08, w + 0.03, cuff, 0, -h + 0.22, 0);
       root.add(pivot);
       return pivot;
     };
     const legL = limb(-0.13, 0.7, 0.23, 0.7, pants, 0x3a2a20);
     const legR = limb(0.13, 0.7, 0.23, 0.7, pants, 0x3a2a20);
-    box(root, 0.5, 0.66, 0.27, shirt, 0, 1.03, 0);
-    box(root, 0.52, 0.09, 0.29, 0x3a2a20, 0, 0.74, 0);      // belt
-    box(root, 0.09, 0.1, 0.03, 0xd4a62a, 0, 0.74, -0.15);   // buckle
-    box(root, 0.42, 0.3, 0.05, trim, 0, 1.16, -0.15);       // chest plate
-    box(root, 0.16, 0.1, 0.05, 0xd8dde4, 0, 1.28, -0.17);   // plate highlight
+    tb(root, 0.5, 0.66, 0.27, shirt, 0, 1.03, 0);
+    tb(root, 0.52, 0.09, 0.29, 0x3a2a20, 0, 0.74, 0);      // belt
+    tb(root, 0.09, 0.1, 0.03, 0xd4a62a, 0, 0.74, -0.15);   // buckle
+    tb(root, 0.42, 0.3, 0.05, trim, 0, 1.16, -0.15);       // chest plate
+    tb(root, 0.16, 0.1, 0.05, 0xd8dde4, 0, 1.28, -0.17);   // plate highlight
     const armL = limb(-0.36, 1.34, 0.2, 0.62, shirt, skin, trim);
     const armR = limb(0.36, 1.34, 0.2, 0.62, shirt, skin, trim);
-    box(armL, 0.27, 0.12, 0.27, trim, 0, 0.0, 0);           // shoulder pads
-    box(armR, 0.27, 0.12, 0.27, trim, 0, 0.0, 0);
+    tb(armL, 0.27, 0.12, 0.27, trim, 0, 0.0, 0);           // shoulder pads
+    tb(armR, 0.27, 0.12, 0.27, trim, 0, 0.0, 0);
     const head = new THREE.Group();
     head.position.set(0, 1.58, 0);
     root.add(head);
-    box(head, 0.44, 0.44, 0.44, skin, 0, 0, 0);
-    box(head, 0.47, 0.13, 0.47, shirt, 0, 0.19, 0); // team helmet
-    box(head, 0.1, 0.07, 0.02, 0xffffff, -0.1, 0.02, -0.225);
-    box(head, 0.1, 0.07, 0.02, 0xffffff, 0.1, 0.02, -0.225);
-    box(head, 0.05, 0.06, 0.025, 0x2a3d7a, -0.1, 0.02, -0.232);
-    box(head, 0.05, 0.06, 0.025, 0x2a3d7a, 0.1, 0.02, -0.232);
-    box(head, 0.14, 0.03, 0.02, 0x7a3a2a, 0, -0.1, -0.225); // mouth
-    box(head, 0.47, 0.2, 0.1, 0x4a3020, 0, 0.1, 0.19);      // hair at the back
-    box(head, 0.06, 0.09, 0.06, 0xc48a60, 0, -0.04, -0.24);  // nose
+    tb(head, 0.44, 0.44, 0.44, skin, 0, 0, 0);
+    tb(head, 0.47, 0.13, 0.47, shirt, 0, 0.19, 0); // team helmet
+    tb(head, 0.1, 0.07, 0.02, 0xffffff, -0.1, 0.02, -0.225);
+    tb(head, 0.1, 0.07, 0.02, 0xffffff, 0.1, 0.02, -0.225);
+    tb(head, 0.05, 0.06, 0.025, 0x2a3d7a, -0.1, 0.02, -0.232);
+    tb(head, 0.05, 0.06, 0.025, 0x2a3d7a, 0.1, 0.02, -0.232);
+    tb(head, 0.14, 0.03, 0.02, 0x7a3a2a, 0, -0.1, -0.225); // mouth
+    tb(head, 0.47, 0.2, 0.1, 0x4a3020, 0, 0.1, 0.19);      // hair at the back
+    tb(head, 0.06, 0.09, 0.06, 0xc48a60, 0, -0.04, -0.24);  // nose
     const hand = new THREE.Group();
     hand.position.set(0, -0.58, -0.06);
     armR.add(hand);
-    const cube = box(root, 0.36, 0.36, 0.36, 0xffd23c, 0, 1.1, 0.33);
+    const cube = tb(root, 0.36, 0.36, 0.36, 0xffd23c, 0, 1.1, 0.33);
     cube.visible = false;
     return { root, head, armL, armR, legL, legR, hand, cube, weapon: null, phase: 0 };
   }
