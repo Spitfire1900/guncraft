@@ -91,7 +91,7 @@
     cubeReset: 8,
     partRespawn: 15,
     dropTtl: 60,
-    deathDrops: 3, // most valuable items left behind on death
+    deathDrops: 3, // random parts left behind on death
     regenDelay: 6,
     regenRate: 12,
   };

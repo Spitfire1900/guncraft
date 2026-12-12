@@ -26,7 +26,7 @@ Or open `index.html` from a local copy. There is no build step or install, and i
 
 - You always spawn with just a pickaxe.
 - Weapons are assembled from 2, 3 or 4 parts. More parts means more power.
-- On death your 3 most valuable items drop. Everything else is destroyed.
+- On death 3 of your parts, picked at random, drop. Everything else is destroyed.
 - Take the cube to the enemy target pad, hold E to plant, then keep it from being defused.
 - 20 minutes, first to 3 detonations (configurable). A tie goes to 5 minutes of sudden death.
 

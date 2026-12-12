@@ -33,16 +33,19 @@ const tests = {
       assert(tier.some((w) => w.kind === 'melee') && tier.some((w) => w.kind === 'ranged'), 'tier ' + n);
     }
   },
-  'death drops the 3 most valuable items and respawns with a pickaxe'() {
+  'death drops 3 random parts and respawns with a pickaxe'() {
     const g = fresh(), p = g.player;
     give(p, 'sword');
     give(p, 'rocket');
     p.blocks.dirt = 40;
     p.protectT = 0;
     p.pos = { x: 5.5, y: 14, z: 40.5 }; // away from spawn, so the drops aren't re-collected
+    const held = new Set(p.parts);
     g.damage(p, 999, g.actors[5], 'sword');
     assert.strictEqual(g.pickups.length, 3);
-    assert(g.pickups.every((i) => i.weapon === 'rocket'));
+    const keys = g.pickups.map((i) => i.weapon + ':' + i.index);
+    assert(keys.every((k) => held.has(k)), 'only parts that were carried, no blocks while parts remain');
+    assert.strictEqual(new Set(keys).size, 3);
     run(g, GC.RULES.respawn + 0.5);
     assert(p.alive && p.parts.size === 0 && p.blockCount() === 0);
   },
@@ -53,6 +56,18 @@ const tests = {
     p.protectT = 0;
     g.damage(p, 999, null, 'fall');
     assert.deepStrictEqual(g.pickups.map((i) => i.type).sort(), ['blocks', 'part']);
+  },
+  'random drops cover every tier, not just the highest'() {
+    const g = fresh(), p = g.player, seen = new Set();
+    give(p, 'sword');
+    give(p, 'crossbow');
+    give(p, 'rocket');
+    for (let i = 0; i < 30 && seen.size < 3; i++) {
+      g.pickups.length = 0;
+      g.dropInventory(p);
+      for (const it of g.pickups) seen.add(WEAPONS[it.weapon].parts.length);
+    }
+    assert.deepStrictEqual([...seen].sort(), [2, 3, 4]);
   },
   'pickaxe digs a block over time and collects it'() {
     const g = fresh(), p = g.player;
