@@ -53,9 +53,57 @@
       this.resize();
     }
 
+    /** Offscreen scene target plus half-res ping-pong targets for a cheap bloom. */
+    initBloom() {
+      const opts = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true };
+      this.rt = new THREE.WebGLRenderTarget(4, 4, opts);
+      this.rt.texture.generateMipmaps = false;
+      this.blur = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false }));
+      this.fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      const quad = (frag, uniforms) => {
+        const m = new THREE.ShaderMaterial({
+          uniforms, depthTest: false, depthWrite: false,
+          vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+          fragmentShader: 'varying vec2 u;' + frag,
+        });
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m);
+        const sc = new THREE.Scene();
+        sc.add(mesh);
+        return { sc, m };
+      };
+      this.passBright = quad('uniform sampler2D t; void main(){ vec3 c = texture2D(t,u).rgb; float l = max(c.r,max(c.g,c.b)); gl_FragColor = vec4(c * smoothstep(0.78, 1.15, l), 1.0); }', { t: { value: null } });
+      this.passBlur = quad('uniform sampler2D t; uniform vec2 d; void main(){ vec3 c = texture2D(t,u).rgb*0.227; c += (texture2D(t,u+d*1.38).rgb+texture2D(t,u-d*1.38).rgb)*0.316; c += (texture2D(t,u+d*3.23).rgb+texture2D(t,u-d*3.23).rgb)*0.070; gl_FragColor = vec4(c,1.0); }', { t: { value: null }, d: { value: new THREE.Vector2() } });
+      this.passComp = quad('uniform sampler2D t; uniform sampler2D b; uniform vec2 px; void main(){ vec3 c = texture2D(t,u).rgb; vec3 g = texture2D(b,u).rgb;'
+        + ' c += g * 0.85; c *= 1.1; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
+        + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 1.12); gl_FragColor = vec4(c, 1.0); }',
+        { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } });
+    }
+
+    bloom() {
+      const r = this.renderer, run = (p, target) => { r.setRenderTarget(target); r.render(p.sc, this.fsCam); };
+      this.passBright.m.uniforms.t.value = this.rt.texture;
+      run(this.passBright, this.blur[0]);
+      const bw = this.blur[0].width, bh = this.blur[0].height;
+      for (let i = 0; i < 2; i++) {
+        this.passBlur.m.uniforms.t.value = this.blur[0].texture;
+        this.passBlur.m.uniforms.d.value.set(1 / bw, 0);
+        run(this.passBlur, this.blur[1]);
+        this.passBlur.m.uniforms.t.value = this.blur[1].texture;
+        this.passBlur.m.uniforms.d.value.set(0, 1 / bh);
+        run(this.passBlur, this.blur[0]);
+      }
+      this.passComp.m.uniforms.t.value = this.rt.texture;
+      this.passComp.m.uniforms.b.value = this.blur[0].texture;
+      run(this.passComp, null);
+    }
+
     resize() {
       const w = window.innerWidth, h = window.innerHeight;
       this.renderer.setSize(w, h);
+      if (!this.rt) this.initBloom();
+      const pr = this.renderer.getPixelRatio();
+      this.rt.setSize(w * pr, h * pr);
+      for (const b of this.blur) b.setSize(Math.ceil((w * pr) / 2), Math.ceil((h * pr) / 2));
       for (const c of [this.camera, this.handCamera]) {
         c.aspect = w / h;
         c.updateProjectionMatrix();
@@ -67,18 +115,18 @@
       this.game = game;
       if (this.scene) this.scene.traverse((o) => this.release(o));
       this.scene = new THREE.Scene();
-      const haze = 0xbfdcf0;
+      const haze = 0x9cc6ec;
       this.scene.fog = new THREE.Fog(haze, 70, 190);
-      this.scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x7a9a50, 1.8));
-      this.sunDir = new THREE.Vector3(0.55, 0.75, 0.35).normalize();
-      this.sun = new THREE.DirectionalLight(0xfff0d2, 3.3);
+      this.scene.add(new THREE.HemisphereLight(0xc4ddff, 0x8aa050, 2.0));
+      this.sunDir = new THREE.Vector3(0.6, 0.5, 0.4).normalize();
+      this.sun = new THREE.DirectionalLight(0xffd8a0, 3.6);
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(2048, 2048);
       const sc = this.sun.shadow.camera;
       sc.left = sc.bottom = -44;
       sc.right = sc.top = 44;
       sc.near = 1;
-      sc.far = 160;
+      sc.far = 200;
       this.sun.shadow.bias = -0.0006;
       this.sun.shadow.normalBias = 0.04;
       this.scene.add(this.sun, this.sun.target);
@@ -174,9 +222,9 @@
         fragmentShader: `varying vec3 d; uniform vec3 sun; uniform vec3 haze;
           void main(){
             float h = clamp(d.y, 0.0, 1.0);
-            vec3 col = mix(haze, vec3(0.20, 0.50, 0.95), pow(h, 0.55));
+            vec3 col = mix(haze, vec3(0.10, 0.34, 0.85), pow(h, 0.55));
             float s = max(dot(normalize(d), normalize(sun)), 0.0);
-            col += vec3(1.0, 0.85, 0.55) * (pow(s, 6.0) * 0.35 + pow(s, 220.0) * 2.0);
+            col += vec3(1.0, 0.8, 0.5) * (pow(s, 5.0) * 0.45 + pow(s, 200.0) * 2.0);
             if (d.y < 0.0) col = haze;
             gl_FragColor = vec4(col, 1.0);
           }`,
@@ -316,10 +364,10 @@
       let h = (Math.imul(x, 73856093) ^ Math.imul(z, 83492791) ^ Math.imul(y, 19349663)) >>> 0;
       h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
       const r = (h & 1023) / 1024, r2 = ((h >>> 10) & 1023) / 1024, r3 = ((h >>> 20) & 1023) / 1024;
-      if (r > 0.62) return;
-      const flower = r > 0.56;
+      if (r > 0.9) return;
+      const flower = r > 0.8;
       const tile = flower ? 23 + Math.floor(r2 * 4) : 22;
-      const size = flower ? 0.55 : 0.95, hgt = flower ? 0.6 : 0.85 + r3 * 0.3;
+      const size = flower ? 0.6 : 1.05, hgt = flower ? 0.65 : 1.0 + r3 * 0.45;
       const cx = x + 0.2 + r2 * 0.6, cz = z + 0.2 + r3 * 0.6, M = GC.models;
       const tint = flower ? 1 : 0.82 + r3 * 0.3;
       for (const [dx, dz] of [[1, 1], [1, -1]]) {
@@ -635,8 +683,10 @@
         c.position.x += dt * 1.2;
         if (c.position.x > 260) c.position.x -= 520;
       }
+      this.renderer.setRenderTarget(this.rt);
       this.renderer.clear();
       this.renderer.render(this.scene, this.camera);
+      this.bloom();
       if (viewer) {
         this.renderer.clearDepth();
         this.renderer.render(this.handScene, this.handCamera);

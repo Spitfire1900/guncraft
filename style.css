@@ -87,3 +87,8 @@ button { background: var(--gold); color: #1a1400; border: 0; border-bottom: 4px 
 button:hover { filter: brightness(1.1); }
 .help { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; text-align: left; font-size: 12px; line-height: 1.7; }
 .help h3 { color: var(--gold); font-size: 13px; }
+
+#keyhints { position: absolute; right: 16%; bottom: 96px; display: flex; gap: 10px; font-size: 12px; color: #eef; text-shadow: 0 1px 2px #000; }
+#keyhints span { background: rgba(14, 20, 34, .55); border-radius: 6px; padding: 3px 8px; }
+#keyhints kbd { border: 1px solid rgba(255,255,255,.6); border-radius: 4px; padding: 0 5px; margin-right: 3px; font-family: inherit; }
+.slot { backdrop-filter: blur(2px); }

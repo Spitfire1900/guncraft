@@ -69,11 +69,11 @@
     paint(7, [178, 140, 86], 14, (x, y) => (y % 4 === 3 || (x + Math.floor(y / 4) * 6) % 16 === 0 ? [126, 96, 58] : null));
     paint(8, [60, 60, 66], 50);
     // Stone brick: pale weathered blocks, each with its own tone, dark mortar.
-    paint(9, [150, 132, 114], 10, (x, y) => {
+    paint(9, [172, 152, 130], 10, (x, y) => {
       const row = Math.floor(y / 4), off = (row % 2) * 4, bx = Math.floor((x + off) / 8);
       if (y % 4 === 3 || (x + off) % 8 === 7) return [86, 78, 72];
       const t = (hash(bx, row + 40) - 0.5) * 46;
-      return [156 + t, 138 + t, 118 + t * 0.9];
+      return [176 + t, 156 + t, 132 + t * 0.9];
     });
     const trim = (x, y) => x === 0 || y === 0 || x === 15 || y === 15;
     paint(10, [58, 92, 196], 18, (x, y) => (trim(x, y) ? [34, 56, 130] : null));
