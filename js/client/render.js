@@ -86,12 +86,14 @@
         + ' vec3 kuw(sampler2D t, vec2 uv, vec2 px){ float v0, v1, v2, v3;'
         + ' vec3 a = kq(t, uv, vec2(-1.0, -1.0), px, v0), b = kq(t, uv, vec2(1.0, -1.0), px, v1), c = kq(t, uv, vec2(-1.0, 1.0), px, v2), d = kq(t, uv, vec2(1.0, 1.0), px, v3);'
         + ' vec3 r = a; float bv = v0; if (v1 < bv) { bv = v1; r = b; } if (v2 < bv) { bv = v2; r = c; } if (v3 < bv) { r = d; } return r; }';
-      this.passComp = quad('uniform sampler2D t; uniform sampler2D b; uniform sampler2D z; uniform sampler2D f; uniform vec2 px; uniform float paint;' + KUW + ' void main(){ vec3 raw = texture2D(t,u).rgb; vec3 c = mix(raw, kuw(t, u, px), paint); vec3 g = texture2D(b,u).rgb;'
+      this.passComp = quad('uniform sampler2D t; uniform sampler2D b; uniform sampler2D z; uniform sampler2D f; uniform vec2 px; uniform float paint; uniform float sharp;' + KUW + ' void main(){ vec3 raw = texture2D(t,u).rgb; vec3 c = mix(raw, kuw(t, u, px), paint);'
+        + ' vec3 nb = (texture2D(t, u + vec2(px.x, 0.0)).rgb + texture2D(t, u - vec2(px.x, 0.0)).rgb + texture2D(t, u + vec2(0.0, px.y)).rgb + texture2D(t, u - vec2(0.0, px.y)).rgb) * 0.25;'
+        + ' c = max(c + (raw - nb) * sharp, 0.0); vec3 g = texture2D(b,u).rgb;'
         + ' float dz = texture2D(z,u).r; float ld = 0.08 / max(1.0 - dz * (1.0 - 0.08 / 500.0), 0.0001);'
         + ' float far = smoothstep(55.0, 160.0, ld) * 0.55; float near = (1.0 - smoothstep(0.3, 1.2, ld)) * 0.6; c = mix(c, texture2D(f,u).rgb, max(far, near));'
         + ' c += g * 0.7; c *= 1.05; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
-        + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 1.0); c *= vec3(1.04, 1.0, 0.94); c += (fract(sin(dot(u, vec2(12.9898,78.233))) * 43758.5453) - 0.5) * 0.025; gl_FragColor = vec4(c, 1.0); }',
-        { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() }, paint: { value: 0.85 } });
+        + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 0.9); c *= vec3(1.04, 1.0, 0.94); c += (fract(sin(dot(u, vec2(12.9898,78.233))) * 43758.5453) - 0.5) * 0.025; gl_FragColor = vec4(c, 1.0); }',
+        { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() }, paint: { value: 0.85 }, sharp: { value: 1.2 } });
     }
 
     bloom() {
@@ -148,7 +150,7 @@
       if (this.scene) this.scene.traverse((o) => this.release(o));
       this.scene = new THREE.Scene();
       const haze = 0xa9cfee;
-      this.scene.fog = new THREE.Fog(haze, 110, 320);
+      this.scene.fog = new THREE.Fog(haze, 45, 260);
       this.scene.add(new THREE.HemisphereLight(0xbfd6f2, 0x9a8a6a, 1.55));
       this.sunBase = new THREE.Vector3(-0.7, 0.68, -0.3).normalize();
       this.sunDir = this.sunBase.clone();
@@ -356,7 +358,7 @@
     /** Scenery beyond the fence: meadow, a lake and rolling hills in the haze. */
     buildScenery() {
       const rand = GC.rng(21), G = GC.GROUND + 1;
-      const grass = new THREE.MeshLambertMaterial({ color: 0x5fa03a });
+      const grass = new THREE.MeshLambertMaterial({ color: 0x86a63e });
       const meadow = new THREE.Mesh(new THREE.BoxGeometry(900, 4, 900), grass);
       meadow.position.set(W / 2, G - 2.02, L / 2);
       meadow.receiveShadow = true;
@@ -381,8 +383,8 @@
         return t;
       };
       const trunk = new THREE.MeshLambertMaterial({ map: tileTex(4, 2), color: 0xd0c0b0 });
-      const leaf = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0xc8e0a8 });
-      const pine = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0x90b890 });
+      const leaf = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0xd4dca0 });
+      const pine = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0xb8c898 });
       const tree = (tx, tz, kind, sc) => {
         const g = new THREE.Group();
         const th = (kind ? 9 : 6) * sc;
@@ -409,9 +411,9 @@
       for (let i = 0; i < 70; i++) {
         const side = rand();
         let tx, tz;
-        if (side < 0.5) { tx = -4 - rand() * 24; tz = -20 + rand() * (L + 40); } else { tx = W + 4 + rand() * 20; tz = -20 + rand() * (L + 40); }
-        if (rand() < 0.35) { tx = -10 + rand() * (W + 20); tz = rand() < 0.5 ? -6 - rand() * 22 : L + 6 + rand() * 22; }
-        tree(tx, tz, rand() < 0.5 ? 1 : 0, 0.9 + rand() * 0.6);
+        if (side < 0.5) { tx = -10 - rand() * 30; tz = -20 + rand() * (L + 40); } else { tx = W + 10 + rand() * 26; tz = -20 + rand() * (L + 40); }
+        if (rand() < 0.35) { tx = -10 + rand() * (W + 20); tz = rand() < 0.5 ? -12 - rand() * 26 : L + 12 + rand() * 26; }
+        tree(tx, tz, rand() < 0.5 ? 1 : 0, 0.65 + rand() * 0.45);
       }
       for (let i = 0; i < 26; i++) {
         const a = rand() * Math.PI * 2, dist = 150 + rand() * 80;
@@ -541,7 +543,7 @@
         const tile = flower ? (a3 < 0.55 ? 23 : 24 + Math.floor(a3 * 3) % 3) : 22;
         const size = flower ? 0.55 : 0.6 + a3 * 0.25, hgt = flower ? 0.55 + a1 * 0.2 : 0.5 + a3 * 0.35;
         const cx = x + 0.15 + a1 * 0.7, cz = z + 0.15 + a2 * 0.7;
-        const tint = flower ? 1 : 0.8 + a2 * 0.35;
+        const tint = flower ? 1 : 0.95 + a2 * 0.3;
         const yaw = a1 * Math.PI;
         for (const ang of [yaw, yaw + Math.PI / 2]) {
           const base = pos.length / 3, hx = Math.cos(ang) * size / 2, hz = Math.sin(ang) * size / 2;

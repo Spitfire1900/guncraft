@@ -79,7 +79,7 @@
     };
     const grassAt = (x, y, s) => {
       const n = fbm(x, y, s);
-      let c = mix([40, 88, 24], [96, 144, 44], n);
+      let c = mix([62, 106, 30], [132, 170, 54], n);
       // Short blade strokes in a few lengths and tones.
       const b = hh(x >> 1, 0, s + 5), len = 6 + Math.floor(hh(x >> 1, 1, s) * 10), yy = Math.floor(hh(x >> 1, 2, s) * HI);
       const dy = (y - yy + HI) % HI;
@@ -132,10 +132,10 @@
     // Leaves: dense overlapping leaf flecks, dark underneath, sun-yellow on top.
     put(6, (x, y) => {
       const n = fbm(x, y, 41);
-      let c = mix([22, 70, 22], [70, 140, 38], n);
+      let c = mix([40, 78, 22], [112, 150, 42], n);
       const lx = Math.floor(x / 5), ly = Math.floor(y / 5), r = hh(lx, ly, 42);
       const dx = (x % 5) - 2, dy = (y % 5) - 2;
-      if (Math.hypot(dx, dy * 1.4) < 2.4) c = mix(c, r > 0.6 ? [150, 200, 60] : [40, 110, 34], 0.55 + r * 0.3);
+      if (Math.hypot(dx, dy * 1.4) < 2.4) c = mix(c, r > 0.6 ? [184, 204, 76] : [62, 112, 36], 0.55 + r * 0.3);
       return shade(c, 0.8 + fbm(x, y, 43) * 0.45);
     });
     // Decor tiles (transparent): curved tapering blades and petalled flowers.
@@ -146,8 +146,8 @@
       const bx = 4 + hh(i, 1, 60) * (HI - 8), h = 22 + hh(i, 2, 60) * 40, lean = (hh(i, 3, 60) - 0.5) * 22, w = 1.1 + hh(i, 4, 60) * 1.5;
       const dark = hh(i, 5, 60);
       const g = ctx.createLinearGradient(0, HI, 0, HI - h);
-      g.addColorStop(0, `rgb(${30 + dark * 20},${80 + dark * 20},24)`);
-      g.addColorStop(1, `rgb(${140 + dark * 40},${200 + dark * 25},${60 + dark * 20})`);
+      g.addColorStop(0, `rgb(${70 + dark * 26},${114 + dark * 24},32)`);
+      g.addColorStop(1, `rgb(${150 + dark * 40},${200 + dark * 20},${66 + dark * 20})`);
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.moveTo(tile0(22) + bx - w, HI);
@@ -182,7 +182,7 @@
       const a = hh(i, 1, 70) * Math.PI * 2, rr = Math.sqrt(hh(i, 2, 70)) * 27;
       const x = 32 + Math.cos(a) * rr, y = 32 + Math.sin(a) * rr;
       const l = hh(i, 3, 70);
-      ctx.fillStyle = `rgb(${24 + l * 70},${72 + l * 100},${20 + l * 30})`;
+      ctx.fillStyle = `rgb(${44 + l * 104},${80 + l * 104},${20 + l * 34})`;
       ctx.beginPath();
       ctx.ellipse(tile0(28) + x, y, 5.5 + hh(i, 4, 70) * 3.5, 3 + hh(i, 5, 70) * 2, hh(i, 6, 70) * 3.14, 0, 7);
       ctx.fill();
