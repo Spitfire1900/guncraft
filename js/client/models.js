@@ -1,7 +1,7 @@
 // Procedural textures and box models: no image assets needed.
 (function (GC) {
   'use strict';
-  const TILES = 28, PX = 16;
+  const TILES = 28, PX = 16, HI = 64;
 
   // [top, side, bottom] atlas tile for each block id.
   const FACES = [null, [0, 1, 2], [2, 2, 2], [3, 3, 3], [5, 4, 5], [6, 6, 6], [7, 7, 7], [8, 8, 8],
@@ -11,8 +11,9 @@
   /** Double the atlas resolution and add fine grain and soft cell shading so blocks read as detailed, not flat pixels. */
   function supersample(src) {
     const out = document.createElement('canvas');
-    out.width = src.width * 2;
-    out.height = src.height * 2;
+    const K = HI / PX;
+    out.width = src.width * K;
+    out.height = src.height * K;
     const ctx = out.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(src, 0, 0, out.width, out.height);
@@ -23,13 +24,171 @@
         if (d[i + 3] < 255) continue;
         let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) >>> 0;
         h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
-        const n = ((h & 255) / 255 - 0.5) * 22;
+        const n = ((h & 255) / 255 - 0.5) * 14;
         // Bevel: lit top-left, shaded bottom-right inside each original pixel.
-        const bev = (x & 1) === 0 && (y & 1) === 0 ? 7 : (x & 1) && (y & 1) ? -9 : 0;
+        const bev = x % K === 0 || y % K === 0 ? 6 : x % K === K - 1 || y % K === K - 1 ? -7 : 0;
         for (let c = 0; c < 3; c++) d[i + c] = Math.max(0, Math.min(255, d[i + c] + n + bev));
       }
     ctx.putImageData(img, 0, 0);
     return out;
+  }
+
+  // ---- 64px hand-built tiles: layered noise, Voronoi stones, real brick courses ----
+  const hh = (x, y, s = 0) => { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s, 2246822519)) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const smooth = (t) => t * t * (3 - 2 * t);
+  const vnoise = (x, y, s) => {
+    const xi = Math.floor(x), yi = Math.floor(y), fx = smooth(x - xi), fy = smooth(y - yi);
+    const a = hh(xi, yi, s), b = hh(xi + 1, yi, s), c = hh(xi, yi + 1, s), d = hh(xi + 1, yi + 1, s);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  };
+  // Tileable fractal noise in 0..1 over a HI x HI tile.
+  const fbm = (x, y, s) => {
+    let v = 0, amp = 0.5, f = 4, tot = 0;
+    for (let o = 0; o < 4; o++) {
+      const per = f;
+      const xi = (x / HI) * f, yi = (y / HI) * f;
+      const x0 = Math.floor(xi), y0 = Math.floor(yi), fx = smooth(xi - x0), fy = smooth(yi - y0);
+      const g = (a, b) => hh(((a % per) + per) % per, ((b % per) + per) % per, s + o);
+      const a = g(x0, y0), b = g(x0 + 1, y0), c = g(x0, y0 + 1), d = g(x0 + 1, y0 + 1);
+      v += amp * (a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy);
+      tot += amp; amp *= 0.5; f *= 2;
+    }
+    return v / tot;
+  };
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+
+  function hiRes(ctx) {
+    const put = (tile, fn) => {
+      const img = ctx.createImageData(HI, HI);
+      for (let y = 0; y < HI; y++)
+        for (let x = 0; x < HI; x++) {
+          const c = fn(x, y), i = (y * HI + x) * 4;
+          img.data[i] = Math.max(0, Math.min(255, c[0]));
+          img.data[i + 1] = Math.max(0, Math.min(255, c[1]));
+          img.data[i + 2] = Math.max(0, Math.min(255, c[2]));
+          img.data[i + 3] = 255;
+        }
+      ctx.putImageData(img, tile * HI, 0);
+    };
+    const dirtAt = (x, y, s) => {
+      const n = fbm(x, y, s);
+      let c = mix([108, 76, 50], [150, 108, 72], n);
+      if (hh(x >> 1, y >> 1, s + 3) > 0.93) c = mix(c, [176, 160, 140], 0.6); // pebbles
+      return shade(c, 0.85 + fbm(x, y, s + 9) * 0.3);
+    };
+    const grassAt = (x, y, s) => {
+      const n = fbm(x, y, s);
+      let c = mix([46, 102, 28], [108, 168, 52], n);
+      // Short blade strokes in a few lengths and tones.
+      const b = hh(x >> 1, 0, s + 5), len = 6 + Math.floor(hh(x >> 1, 1, s) * 10), yy = Math.floor(hh(x >> 1, 2, s) * HI);
+      const dy = (y - yy + HI) % HI;
+      if (b > 0.35 && dy < len) c = mix(c, b > 0.7 ? [168, 214, 84] : [36, 88, 26], 0.55 * (1 - dy / len) + 0.2);
+      return shade(c, 0.9 + fbm(x, y, s + 4) * 0.25);
+    };
+    put(0, (x, y) => grassAt(x, y, 1));
+    put(2, (x, y) => dirtAt(x, y, 2));
+    put(1, (x, y) => {
+      const edge = 14 + fbm(x, 0, 7) * 10 + Math.sin(x * 0.9) * 2;
+      if (y < edge) return shade(grassAt(x, y, 1), 0.95);
+      if (y < edge + 3) return shade(dirtAt(x, y, 2), 0.55);
+      return dirtAt(x, y, 2);
+    });
+    // Cobble: jittered Voronoi stones, tone per stone, dark seams, optional moss.
+    const cobble = (moss) => (x, y) => {
+      const N = 5, cell = HI / N;
+      let d1 = 1e9, d2 = 1e9, id = 0;
+      const cx = Math.floor(x / cell), cy = Math.floor(y / cell);
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++) {
+          const gx = cx + i, gy = cy + j, wx = ((gx % N) + N) % N, wy = ((gy % N) + N) % N;
+          const px = (gx + 0.2 + hh(wx, wy, 1) * 0.6) * cell, py = (gy + 0.2 + hh(wx, wy, 2) * 0.6) * cell;
+          const d = Math.hypot(x - px, (y - py) * 1.25);
+          if (d < d1) { d2 = d1; d1 = d; id = wx * 7 + wy; } else if (d < d2) d2 = d;
+        }
+      const edge = d2 - d1;
+      const tone = 0.78 + hh(id, 5, 3) * 0.4;
+      let c = mix([116, 112, 106], [150, 142, 130], hh(id, 9, 3));
+      c = shade(c, tone * (0.85 + fbm(x, y, 11) * 0.35));
+      if (edge < 3.2) c = shade(c, 0.45 + edge * 0.12);
+      else if (edge < 6) c = shade(c, 0.85 + (edge - 3.2) * 0.05);
+      if (moss) {
+        const m = fbm(x, y, 21) + (edge < 4 ? 0.28 : 0) + (hh(id, 4, 6) > 0.8 ? 0.3 : 0);
+        if (m > 0.62) c = mix(c, mix([52, 98, 34], [104, 158, 56], fbm(x, y, 22)), Math.min(1, (m - 0.62) * 5));
+      }
+      return c;
+    };
+    put(3, cobble(false));
+    put(27, cobble(true));
+    // Bark and wood top.
+    put(4, (x, y) => {
+      const n = fbm(x * 0.3, y, 31), groove = Math.sin(x * 0.55 + fbm(x, y, 32) * 4) * 0.5 + 0.5;
+      return shade(mix([62, 44, 28], [124, 90, 56], n), 0.6 + groove * 0.55);
+    });
+    put(5, (x, y) => {
+      const r = Math.hypot(x - 32, y - 32) + fbm(x, y, 33) * 5;
+      return shade(mix([150, 116, 72], [196, 158, 104], 0.5 + Math.sin(r * 0.9) * 0.5), 0.9 + fbm(x, y, 34) * 0.2);
+    });
+    // Leaves: dense overlapping leaf flecks, dark underneath, sun-yellow on top.
+    put(6, (x, y) => {
+      const n = fbm(x, y, 41);
+      let c = mix([22, 70, 22], [70, 140, 38], n);
+      const lx = Math.floor(x / 5), ly = Math.floor(y / 5), r = hh(lx, ly, 42);
+      const dx = (x % 5) - 2, dy = (y % 5) - 2;
+      if (Math.hypot(dx, dy * 1.4) < 2.4) c = mix(c, r > 0.6 ? [150, 200, 60] : [40, 110, 34], 0.55 + r * 0.3);
+      return shade(c, 0.8 + fbm(x, y, 43) * 0.45);
+    });
+    // Decor tiles (transparent): curved tapering blades and petalled flowers.
+    const tile0 = (t) => t * HI;
+    const clearTile = (t) => ctx.clearRect(tile0(t), 0, HI, HI);
+    clearTile(22);
+    for (let i = 0; i < 26; i++) {
+      const bx = 4 + hh(i, 1, 60) * (HI - 8), h = 26 + hh(i, 2, 60) * 36, lean = (hh(i, 3, 60) - 0.5) * 22, w = 2 + hh(i, 4, 60) * 2.2;
+      const dark = hh(i, 5, 60);
+      const g = ctx.createLinearGradient(0, HI, 0, HI - h);
+      g.addColorStop(0, `rgb(${30 + dark * 20},${80 + dark * 20},24)`);
+      g.addColorStop(1, `rgb(${140 + dark * 40},${200 + dark * 25},${60 + dark * 20})`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(tile0(22) + bx - w, HI);
+      ctx.quadraticCurveTo(tile0(22) + bx - w * 0.6 + lean * 0.3, HI - h * 0.6, tile0(22) + bx + lean, HI - h);
+      ctx.quadraticCurveTo(tile0(22) + bx + w * 0.6 + lean * 0.3, HI - h * 0.6, tile0(22) + bx + w, HI);
+      ctx.fill();
+    }
+    const bloom = (t, petal, core, n) => {
+      clearTile(t);
+      const ox = tile0(t) + 32;
+      ctx.strokeStyle = '#3f8a2a';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(ox, HI); ctx.quadraticCurveTo(ox + 4, 44, ox, 24); ctx.stroke();
+      ctx.fillStyle = '#4f9c32';
+      ctx.beginPath(); ctx.ellipse(ox - 9, 46, 9, 3.5, -0.6, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(ox + 10, 40, 9, 3.5, 0.6, 0, 7); ctx.fill();
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2;
+        ctx.fillStyle = petal;
+        ctx.beginPath(); ctx.ellipse(ox + Math.cos(a) * 9, 20 + Math.sin(a) * 9, 7, 3.6, a, 0, 7); ctx.fill();
+      }
+      ctx.fillStyle = core;
+      ctx.beginPath(); ctx.arc(ox, 20, 4.2, 0, 7); ctx.fill();
+    };
+    bloom(23, '#ffffff', '#ffc933', 8);
+    bloom(24, '#ffd62e', '#c76a00', 9);
+    bloom(25, '#a77bff', '#fff3b0', 6);
+    bloom(26, '#ff4a4a', '#ffe070', 5);
+    // Stone brick: running-bond courses, individually toned and chipped, dark recessed mortar.
+    put(9, (x, y) => {
+      const bh = 16, bw = 32, row = Math.floor(y / bh), off = (row % 2) * (bw / 2);
+      const bx = Math.floor((x + off) / bw), fx = (x + off) % bw, fy = y % bh;
+      const mortar = Math.min(fx, bw - 1 - fx, fy, bh - 1 - fy);
+      const tone = 0.82 + hh(bx, row, 51) * 0.36;
+      let c = shade(mix([142, 122, 104], [188, 168, 140], fbm(x, y, 52)), tone);
+      c = shade(c, 0.88 + fbm(x * 2, y * 2, 53) * 0.3);
+      if (mortar < 2) return shade([70, 62, 56], 0.8 + fbm(x, y, 54) * 0.4);
+      if (mortar < 4) c = shade(c, 0.78 + (mortar - 2) * 0.11); // chipped, shadowed edge
+      if (fy < 5 && mortar >= 4) c = shade(c, 1.1);            // lit top lip
+      return c;
+    });
   }
 
   function makeAtlas() {
@@ -138,7 +297,9 @@
     flower(24, '#ffd62e', '#e08a00');
     flower(25, '#b07cff', '#ffffff');
     flower(26, '#ff4a4a', '#ffe070');
-    return supersample(canvas);
+    const out = supersample(canvas);
+    hiRes(out.getContext('2d'));
+    return out;
   }
 
   const mats = new Map();

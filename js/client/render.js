@@ -30,7 +30,8 @@
 
       this.atlas = M.makeAtlas();
       const tex = new THREE.CanvasTexture(this.atlas);
-      tex.magFilter = tex.minFilter = THREE.NearestFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearFilter;
       tex.generateMipmaps = false;
       this.chunkMat = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true });
       // Grass tufts and flowers: cut-out cross quads sharing the block atlas.
@@ -363,7 +364,7 @@
               d.c.forEach((c, i) => {
                 pos.push(x + c[0], y + c[1], z + c[2]);
                 nor.push(nx, ny, nz);
-                uv.push((tile + 0.002 + UV[i][0] * 0.996) / M.TILES, 0.002 + UV[i][1] * 0.996);
+                uv.push((tile + 0.01 + UV[i][0] * 0.98) / M.TILES, 0.01 + UV[i][1] * 0.98);
                 const o = [x + nx, y + ny, z + nz];
                 const axes = [0, 1, 2].filter((k) => d.n[k] === 0);
                 const s1 = o.slice(), s2 = o.slice(), cr = o.slice();
@@ -404,7 +405,7 @@
       if (r > 0.9) return;
       const flower = r > 0.8;
       const tile = flower ? 23 + Math.floor(r2 * 4) : 22;
-      const size = flower ? 0.6 : 1.05, hgt = flower ? 0.65 : 1.0 + r3 * 0.45;
+      const size = flower ? 0.7 : 0.95, hgt = flower ? 0.75 : 0.8 + r3 * 0.35;
       const cx = x + 0.2 + r2 * 0.6, cz = z + 0.2 + r3 * 0.6, M = GC.models;
       const tint = flower ? 1 : 0.82 + r3 * 0.3;
       for (const [dx, dz] of [[1, 1], [1, -1]]) {
