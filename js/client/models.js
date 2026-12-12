@@ -8,6 +8,30 @@
     [9, 9, 9], [10, 10, 10], [11, 11, 11], [12, 10, 10], [13, 11, 11], [14, 14, 14],
     [15, 15, 15], [16, 16, 16], [17, 17, 17], [18, 18, 18], [19, 19, 19], [20, 20, 20], [21, 21, 21]];
 
+  /** Double the atlas resolution and add fine grain and soft cell shading so blocks read as detailed, not flat pixels. */
+  function supersample(src) {
+    const out = document.createElement('canvas');
+    out.width = src.width * 2;
+    out.height = src.height * 2;
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(src, 0, 0, out.width, out.height);
+    const img = ctx.getImageData(0, 0, out.width, out.height), d = img.data;
+    for (let y = 0; y < out.height; y++)
+      for (let x = 0; x < out.width; x++) {
+        const i = (y * out.width + x) * 4;
+        if (d[i + 3] < 255) continue;
+        let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) >>> 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+        const n = ((h & 255) / 255 - 0.5) * 22;
+        // Bevel: lit top-left, shaded bottom-right inside each original pixel.
+        const bev = (x & 1) === 0 && (y & 1) === 0 ? 7 : (x & 1) && (y & 1) ? -9 : 0;
+        for (let c = 0; c < 3; c++) d[i + c] = Math.max(0, Math.min(255, d[i + c] + n + bev));
+      }
+    ctx.putImageData(img, 0, 0);
+    return out;
+  }
+
   function makeAtlas() {
     const canvas = document.createElement('canvas');
     canvas.width = TILES * PX;
@@ -114,7 +138,7 @@
     flower(24, '#ffd62e', '#e08a00');
     flower(25, '#b07cff', '#ffffff');
     flower(26, '#ff4a4a', '#ffe070');
-    return canvas;
+    return supersample(canvas);
   }
 
   const mats = new Map();
