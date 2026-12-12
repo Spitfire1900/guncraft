@@ -82,7 +82,7 @@
         + ' float dz = texture2D(z,u).r; float ld = 0.08 / max(1.0 - dz * (1.0 - 0.08 / 500.0), 0.0001);'
         + ' float far = smoothstep(26.0, 80.0, ld); float near = (1.0 - smoothstep(0.35, 1.6, ld)) * 0.7; c = mix(c, texture2D(f,u).rgb, max(far, near) * 0.85);'
         + ' c += g * 0.85; c *= 1.1; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
-        + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 1.12); gl_FragColor = vec4(c, 1.0); }',
+        + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 1.0); c *= vec3(1.04, 1.0, 0.94); c += (fract(sin(dot(u, vec2(12.9898,78.233))) * 43758.5453) - 0.5) * 0.025; gl_FragColor = vec4(c, 1.0); }',
         { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() } });
     }
 

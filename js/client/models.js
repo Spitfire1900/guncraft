@@ -79,7 +79,7 @@
     };
     const grassAt = (x, y, s) => {
       const n = fbm(x, y, s);
-      let c = mix([46, 102, 28], [108, 168, 52], n);
+      let c = mix([40, 88, 24], [96, 144, 44], n);
       // Short blade strokes in a few lengths and tones.
       const b = hh(x >> 1, 0, s + 5), len = 6 + Math.floor(hh(x >> 1, 1, s) * 10), yy = Math.floor(hh(x >> 1, 2, s) * HI);
       const dy = (y - yy + HI) % HI;
@@ -193,8 +193,8 @@
       const bx = Math.floor((x + off) / bw), fx = (x + off) % bw, fy = y % bh;
       const mortar = Math.min(fx, bw - 1 - fx, fy, bh - 1 - fy);
       const tone = 0.82 + hh(bx, row, 51) * 0.36;
-      let c = shade(mix([142, 122, 104], [188, 168, 140], fbm(x, y, 52)), tone);
-      c = shade(c, 0.88 + fbm(x * 2, y * 2, 53) * 0.3);
+      let c = shade(mix([118, 106, 94], [166, 150, 128], fbm(x, y, 52)), tone);
+      c = shade(c, 0.78 + fbm(x * 2, y * 2, 53) * 0.4 + (hh(x, y, 55) - 0.5) * 0.12);
       if (mortar < 2) return shade([70, 62, 56], 0.8 + fbm(x, y, 54) * 0.4);
       if (mortar < 4) c = shade(c, 0.78 + (mortar - 2) * 0.11); // chipped, shadowed edge
       if (fy < 5 && mortar >= 4) c = shade(c, 1.1);            // lit top lip
