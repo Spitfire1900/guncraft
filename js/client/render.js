@@ -349,6 +349,7 @@
             const id = world.get(x, y, z);
             if (!id) continue;
             if (id === GC.B.GRASS && !world.get(x, y + 1, z)) this.addDecor(x, y + 1, z, dpos, duv, dcol, dnor, dindex);
+            else if (id === GC.B.LEAVES && DIRS.some((d) => !world.get(x + d.n[0], y + d.n[1], z + d.n[2]))) this.addLeaves(x, y, z, dpos, duv, dcol, dnor, dindex);
             for (const d of DIRS) {
               const [nx, ny, nz] = d.n;
               if (world.get(x + nx, y + ny, z + nz)) continue;
@@ -395,6 +396,27 @@
       decor.setAttribute('normal', new THREE.Float32BufferAttribute(dnor, 3));
       decor.setIndex(dindex);
       return { g, decor };
+    }
+
+    /** Fluffy foliage: three randomly oriented leaf cards over a leaf block. */
+    addLeaves(x, y, z, pos, uv, col, nor, index) {
+      const M = GC.models;
+      for (let k = 0; k < 3; k++) {
+        let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791) ^ Math.imul(k + 1, 2654435761)) >>> 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+        const a = ((h & 1023) / 1024) * Math.PI, t = (((h >>> 10) & 1023) / 1024 - 0.5) * 1.6, sz = 1.0 + (((h >>> 20) & 255) / 255) * 0.5;
+        const ux = Math.cos(a) * sz, uz = Math.sin(a) * sz;
+        const vx = Math.sin(a) * Math.sin(t) * sz, vy = Math.cos(t) * sz, vz = -Math.cos(a) * Math.sin(t) * sz;
+        const cx = x + 0.5 + (((h >>> 6) & 15) / 15 - 0.5) * 0.5, cy = y + 0.5 + (((h >>> 14) & 15) / 15 - 0.5) * 0.5, cz = z + 0.5 + (((h >>> 22) & 15) / 15 - 0.5) * 0.5;
+        const base = pos.length / 3, tint = 0.75 + (((h >>> 3) & 255) / 255) * 0.5;
+        for (const [su, sv, u, v] of [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) {
+          pos.push(cx + ux * su * 0.5 + vx * sv * 0.5, cy + vy * sv * 0.5, cz + uz * su * 0.5 + vz * sv * 0.5);
+          uv.push((28 + 0.01 + u * 0.98) / M.TILES, 0.01 + v * 0.98);
+          col.push(tint, tint, tint);
+          nor.push(0, 1, 0);
+        }
+        index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
     }
 
     /** Scatter a tuft or flower (two crossed quads) on top of a grass block, deterministically. */

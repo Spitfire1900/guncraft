@@ -1,7 +1,7 @@
 // Procedural textures and box models: no image assets needed.
 (function (GC) {
   'use strict';
-  const TILES = 28, PX = 16, HI = 64;
+  const TILES = 29, PX = 16, HI = 64;
 
   // [top, side, bottom] atlas tile for each block id.
   const FACES = [null, [0, 1, 2], [2, 2, 2], [3, 3, 3], [5, 4, 5], [6, 6, 6], [7, 7, 7], [8, 8, 8],
@@ -176,6 +176,17 @@
     bloom(24, '#ffd62e', '#c76a00', 9);
     bloom(25, '#a77bff', '#fff3b0', 6);
     bloom(26, '#ff4a4a', '#ffe070', 5);
+    // Leaf card: a fluffy cluster of overlapping leaves on a transparent background.
+    clearTile(28);
+    for (let i = 0; i < 110; i++) {
+      const a = hh(i, 1, 70) * Math.PI * 2, rr = Math.sqrt(hh(i, 2, 70)) * 27;
+      const x = 32 + Math.cos(a) * rr, y = 32 + Math.sin(a) * rr;
+      const l = hh(i, 3, 70);
+      ctx.fillStyle = `rgb(${24 + l * 70},${72 + l * 100},${20 + l * 30})`;
+      ctx.beginPath();
+      ctx.ellipse(tile0(28) + x, y, 5.5 + hh(i, 4, 70) * 3.5, 3 + hh(i, 5, 70) * 2, hh(i, 6, 70) * 3.14, 0, 7);
+      ctx.fill();
+    }
     // Stone brick: running-bond courses, individually toned and chipped, dark recessed mortar.
     put(9, (x, y) => {
       const bh = 16, bw = 32, row = Math.floor(y / bh), off = (row % 2) * (bw / 2);
