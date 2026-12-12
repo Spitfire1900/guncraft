@@ -188,8 +188,8 @@
           fill(x, G, z, x, G, z, B.STONE);
         }
       fill(31, G + 1, half - 1, 33, G + 1, half, B.BRICK);
-      for (const [px, pz] of [[26, half - 6], [38, half - 6], [26, half + 5], [38, half + 5]]) {
-        fill(px, G + 1, pz, px, G + 3, pz, B.BRICK);
+      for (const [px, pz] of [[25, half - 6], [38, half - 6], [25, half + 4], [38, half + 4]]) {
+        fill(px, G + 1, pz, px + 1, G + 4, pz + 1, B.BRICK); // chunky 2x2 shrine pillars
       }
       fill(28, G + 1, half - 8, 30, G + 2, half - 8, B.BRICK);
       fill(34, G + 1, half + 7, 36, G + 2, half + 7, B.BRICK);

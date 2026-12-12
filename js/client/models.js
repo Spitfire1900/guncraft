@@ -114,7 +114,7 @@
       else if (edge < 6) c = shade(c, 0.85 + (edge - 3.2) * 0.05);
       if (moss) {
         const m = fbm(x, y, 21) + (edge < 4 ? 0.28 : 0) + (hh(id, 4, 6) > 0.8 ? 0.3 : 0);
-        if (m > 0.62) c = mix(c, mix([52, 98, 34], [104, 158, 56], fbm(x, y, 22)), Math.min(1, (m - 0.62) * 5));
+        if (m > 0.66) c = mix(c, mix([46, 78, 30], [84, 120, 50], fbm(x, y, 22)), Math.min(0.85, (m - 0.66) * 4));
       }
       return c;
     };
@@ -142,8 +142,8 @@
     const tile0 = (t) => t * HI;
     const clearTile = (t) => ctx.clearRect(tile0(t), 0, HI, HI);
     clearTile(22);
-    for (let i = 0; i < 26; i++) {
-      const bx = 4 + hh(i, 1, 60) * (HI - 8), h = 26 + hh(i, 2, 60) * 36, lean = (hh(i, 3, 60) - 0.5) * 22, w = 2 + hh(i, 4, 60) * 2.2;
+    for (let i = 0; i < 46; i++) {
+      const bx = 4 + hh(i, 1, 60) * (HI - 8), h = 22 + hh(i, 2, 60) * 40, lean = (hh(i, 3, 60) - 0.5) * 22, w = 1.1 + hh(i, 4, 60) * 1.5;
       const dark = hh(i, 5, 60);
       const g = ctx.createLinearGradient(0, HI, 0, HI - h);
       g.addColorStop(0, `rgb(${30 + dark * 20},${80 + dark * 20},24)`);
@@ -206,7 +206,11 @@
       const edge = Math.min(fx, bw - 1 - fx, fy, bh - 1 - fy);
       const id = bx * 3 + row;
       const warm = hh(id, 1, 51);
-      let c = mix([112, 106, 98], [164, 150, 130], warm * 0.7 + fbm(x, y, 52) * 0.5);
+      const kind = hh(id, 7, 51);
+      // Each stone its own colour: tan, warm grey or cool grey, like weathered sandstone and granite.
+      const lo = kind < 0.45 ? [120, 102, 80] : kind < 0.8 ? [108, 102, 96] : [96, 96, 98];
+      const hi = kind < 0.45 ? [182, 160, 128] : kind < 0.8 ? [166, 156, 144] : [150, 150, 152];
+      let c = mix(lo, hi, warm * 0.6 + fbm(x, y, 52) * 0.55);
       c = shade(c, 0.78 + fbm(x * 2, y * 2, 53) * 0.45 + (hh(x, y, 55) - 0.5) * 0.14);
       const wob = fbm(x, y, 56) * 3.2;
       if (edge + wob < 2.5) return shade([58, 52, 48], 0.8 + fbm(x, y, 54) * 0.4);

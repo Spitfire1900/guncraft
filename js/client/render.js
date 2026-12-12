@@ -75,13 +75,13 @@
         sc.add(mesh);
         return { sc, m };
       };
-      this.passBright = quad('uniform sampler2D t; void main(){ vec3 c = texture2D(t,u).rgb; float l = max(c.r,max(c.g,c.b)); gl_FragColor = vec4(c * smoothstep(0.78, 1.15, l), 1.0); }', { t: { value: null } });
+      this.passBright = quad('uniform sampler2D t; void main(){ vec3 c = texture2D(t,u).rgb; float l = max(c.r,max(c.g,c.b)); gl_FragColor = vec4(c * smoothstep(1.05, 1.9, l), 1.0); }', { t: { value: null } });
       this.passBlur = quad('uniform sampler2D t; uniform vec2 d; void main(){ vec3 c = texture2D(t,u).rgb*0.227; c += (texture2D(t,u+d*1.38).rgb+texture2D(t,u-d*1.38).rgb)*0.316; c += (texture2D(t,u+d*3.23).rgb+texture2D(t,u-d*3.23).rgb)*0.070; gl_FragColor = vec4(c,1.0); }', { t: { value: null }, d: { value: new THREE.Vector2() } });
       this.passCopy = quad('uniform sampler2D t; void main(){ gl_FragColor = vec4(texture2D(t,u).rgb, 1.0); }', { t: { value: null } });
       this.passComp = quad('uniform sampler2D t; uniform sampler2D b; uniform sampler2D z; uniform sampler2D f; uniform vec2 px; void main(){ vec3 c = texture2D(t,u).rgb; vec3 g = texture2D(b,u).rgb;'
         + ' float dz = texture2D(z,u).r; float ld = 0.08 / max(1.0 - dz * (1.0 - 0.08 / 500.0), 0.0001);'
-        + ' float far = smoothstep(26.0, 80.0, ld); float near = (1.0 - smoothstep(0.35, 1.6, ld)) * 0.7; c = mix(c, texture2D(f,u).rgb, max(far, near) * 0.85);'
-        + ' c += g * 0.85; c *= 1.1; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
+        + ' float far = smoothstep(55.0, 160.0, ld) * 0.55; float near = (1.0 - smoothstep(0.3, 1.2, ld)) * 0.6; c = mix(c, texture2D(f,u).rgb, max(far, near));'
+        + ' c += g * 0.7; c *= 1.05; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
         + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 1.0); c *= vec3(1.04, 1.0, 0.94); c += (fract(sin(dot(u, vec2(12.9898,78.233))) * 43758.5453) - 0.5) * 0.025; gl_FragColor = vec4(c, 1.0); }',
         { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() } });
     }
@@ -138,11 +138,11 @@
       this.game = game;
       if (this.scene) this.scene.traverse((o) => this.release(o));
       this.scene = new THREE.Scene();
-      const haze = 0x9cc6ec;
-      this.scene.fog = new THREE.Fog(haze, 70, 190);
-      this.scene.add(new THREE.HemisphereLight(0xc4ddff, 0x8aa050, 2.0));
-      this.sunDir = new THREE.Vector3(0.6, 0.5, 0.4).normalize();
-      this.sun = new THREE.DirectionalLight(0xffd8a0, 3.6);
+      const haze = 0xa9cfee;
+      this.scene.fog = new THREE.Fog(haze, 110, 320);
+      this.scene.add(new THREE.HemisphereLight(0xbfd6f2, 0x9a8a6a, 1.55));
+      this.sunDir = new THREE.Vector3(-0.5, 0.55, 0.7).normalize();
+      this.sun = new THREE.DirectionalLight(0xffd29a, 5.2);
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(2048, 2048);
       const sc = this.sun.shadow.camera;
@@ -182,14 +182,14 @@
         new THREE.MeshLambertMaterial({ color: 0xffd23c, emissive: 0x7a5200 }));
       this.cubeMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(this.cubeMesh.geometry),
         new THREE.LineBasicMaterial({ color: 0xfff6c0 })));
-      this.cubeBeam = this.beam(0xffd23c, 0.16, 30, 0.4);
+      this.cubeBeam = this.beam(0xffc21a, 0.26, 90, 0.42);
       this.cubeGroup.add(this.cubeMesh, this.cubeBeam);
       this.scene.add(this.cubeGroup);
 
       // Beacons over the two target pads.
       for (const base of game.world.bases) {
-        const b = this.beam(base.team === 0 ? 0x5c8cff : 0xff6a5c, 0.09, 24, 0.28);
-        b.position.set(base.pad.x, base.pad.y + 12, base.pad.z);
+        const b = this.beam(base.team === 0 ? 0x3c6cff : 0xff3a2c, 0.18, 90, 0.38);
+        b.position.set(base.pad.x, base.pad.y + 45, base.pad.z);
         this.scene.add(b);
       }
 
@@ -223,13 +223,19 @@
       return new THREE.CanvasTexture(c);
     }
 
-    /** Glowing light shaft: a bright core wrapped in a wider soft halo. */
+    /** Light shaft: a saturated coloured core wrapped in a soft additive glow. */
     beam(color, radius, height, opacity) {
       const g = new THREE.Group();
-      for (const [r, o] of [[radius, Math.min(0.9, opacity * 1.6)], [radius * 2.2, opacity * 0.3]]) {
-        const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, height, 10, 1, true),
-          new THREE.MeshBasicMaterial({ color, map: this.beamTex, transparent: true, opacity: o, depthWrite: false,
-            blending: THREE.AdditiveBlending, fog: false, toneMapped: false, side: THREE.DoubleSide }));
+      const core = new THREE.Color(color);
+      const layers = [
+        [radius * 0.45, new THREE.Color(1, 1, 1).lerp(core, 0.55), Math.min(1, opacity * 2.2), THREE.AdditiveBlending],
+        [radius, core, Math.min(0.85, opacity * 2.0), THREE.NormalBlending],
+        [radius * 2.6, core, opacity * 0.35, THREE.AdditiveBlending],
+      ];
+      for (const [r, c, o, blending] of layers) {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, height, 12, 1, true),
+          new THREE.MeshBasicMaterial({ color: c, map: this.beamTex, transparent: true, opacity: o, depthWrite: false,
+            blending, fog: false, side: THREE.DoubleSide }));
         g.add(m);
       }
       g.position.y = height / 2;
@@ -245,9 +251,9 @@
         fragmentShader: `varying vec3 d; uniform vec3 sun; uniform vec3 haze;
           void main(){
             float h = clamp(d.y, 0.0, 1.0);
-            vec3 col = mix(haze, vec3(0.10, 0.34, 0.85), pow(h, 0.55));
+            vec3 col = mix(haze * 0.82, vec3(0.06, 0.26, 0.78), pow(h, 0.45));
             float s = max(dot(normalize(d), normalize(sun)), 0.0);
-            col += vec3(1.0, 0.8, 0.5) * (pow(s, 5.0) * 0.45 + pow(s, 200.0) * 2.0);
+            col += vec3(1.0, 0.82, 0.55) * (pow(s, 6.0) * 0.35 + pow(s, 400.0) * 3.0);
             if (d.y < 0.0) col = haze;
             gl_FragColor = vec4(col, 1.0);
           }`,
@@ -257,20 +263,45 @@
       this.sky = sky;
       this.scene.add(sky);
 
+      // Soft cumulus puffs: billboards of overlapping lit blobs with greyer undersides.
       this.clouds = new THREE.Group();
-      const cm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, fog: false, depthWrite: false, toneMapped: false });
       const rand = GC.rng(7);
-      for (let i = 0; i < 22; i++) {
-        const c = new THREE.Group();
-        const n = 3 + Math.floor(rand() * 5);
-        for (let j = 0; j < n; j++) {
-          const m = new THREE.Mesh(GC.models.geo(1, 1, 1), cm);
-          m.scale.set(8 + rand() * 12, 2 + rand() * 1.5, 6 + rand() * 8);
-          m.position.set((rand() - 0.5) * 22, rand() * 1.5, (rand() - 0.5) * 12);
-          c.add(m);
-        }
-        c.position.set((rand() - 0.5) * 520, 70 + rand() * 24, (rand() - 0.5) * 520);
-        this.clouds.add(c);
+      const cloudTex = [];
+      for (let v = 0; v < 4; v++) {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        const blobs = 9 + Math.floor(rand() * 6);
+        for (let pass = 0; pass < 2; pass++)
+          for (let i = 0; i < blobs; i++) {
+            const t = i / (blobs - 1), x = 40 + t * 176 + (rand() - 0.5) * 20;
+            const y = 78 - Math.sin(t * Math.PI) * (26 + rand() * 18) - pass * 6;
+            const r = 22 + Math.sin(t * Math.PI) * 26 + rand() * 10 - pass * 6;
+            const g = ctx.createRadialGradient(x - r * 0.25, y - r * 0.35, r * 0.1, x, y, r);
+            if (pass === 0) {
+              g.addColorStop(0, 'rgba(214,224,238,0.9)');
+              g.addColorStop(1, 'rgba(200,212,230,0)');
+            } else {
+              g.addColorStop(0, 'rgba(255,255,255,0.95)');
+              g.addColorStop(0.6, 'rgba(250,251,255,0.6)');
+              g.addColorStop(1, 'rgba(255,255,255,0)');
+            }
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        const tex = new THREE.CanvasTexture(c);
+        cloudTex.push(tex);
+      }
+      for (let i = 0; i < 34; i++) {
+        const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex[i % 4], transparent: true, depthWrite: false, fog: false, opacity: 0.95 }));
+        const w = 50 + rand() * 60;
+        m.scale.set(w, w / 2, 1);
+        const a2 = rand() * Math.PI * 2, d = 120 + rand() * 230;
+        m.position.set(W / 2 + Math.cos(a2) * d, 55 + rand() * 45, L / 2 + Math.sin(a2) * d);
+        this.clouds.add(m);
       }
       this.scene.add(this.clouds);
     }
@@ -328,9 +359,20 @@
         this.scene.add(lake);
       }
       // Tree line around the fence: blocky oaks and tiered pines standing on the meadow.
-      const trunk = new THREE.MeshLambertMaterial({ color: 0x6b4a2a });
-      const leaf = new THREE.MeshLambertMaterial({ color: 0x3f7f2a });
-      const pine = new THREE.MeshLambertMaterial({ color: 0x2b6a30 });
+      // Textured like the arena's own blocks so the tree line reads as foliage, not flat boxes.
+      const tileTex = (tile, repeat) => {
+        const M = GC.models, src = this.atlas, size = src.height;
+        const c = document.createElement('canvas');
+        c.width = c.height = size;
+        c.getContext('2d').drawImage(src, tile * size, 0, size, size, 0, 0, size, size);
+        const t = new THREE.CanvasTexture(c);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(repeat, repeat);
+        return t;
+      };
+      const trunk = new THREE.MeshLambertMaterial({ map: tileTex(4, 2), color: 0xd0c0b0 });
+      const leaf = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0xc8e0a8 });
+      const pine = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0x90b890 });
       const tree = (tx, tz, kind, sc) => {
         const g = new THREE.Group();
         const th = (kind ? 9 : 6) * sc;
@@ -390,7 +432,7 @@
               let tile = M.FACES[id][d.face];
               if (id === GC.B.STONE && d.face === 0) {
                 const hh = Math.imul(x * 31 + 7, 2654435761) ^ Math.imul(z * 17 + 3, 2246822519);
-                if (((hh >>> 7) & 255) < 90) tile = 27;
+                if (((hh >>> 7) & 255) < 45) tile = 27;
               }
               const base = pos.length / 3;
               const ao = [];
@@ -448,16 +490,19 @@
     }
 
     /** Fluffy foliage: three randomly oriented leaf cards over a leaf block. */
-    addLeaves(x, y, z, pos, uv, col, nor, index) {
-      const M = GC.models;
+    addLeaves(x, y, z, pos, uv, col, nor, index, scale = 1) {
+      const M = GC.models, world = this.game.world;
+      // Canopy volume: sunlit on top, darker underneath and inside, like the reference's foliage.
+      const above = world.get(x, y + 1, z) === GC.B.LEAVES, below = world.get(x, y - 1, z) === GC.B.LEAVES;
+      const shadeK = above ? (below ? 0.62 : 0.5) : 1.15;
       for (let k = 0; k < 3; k++) {
         let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791) ^ Math.imul(k + 1, 2654435761)) >>> 0;
         h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
-        const a = ((h & 1023) / 1024) * Math.PI, t = (((h >>> 10) & 1023) / 1024 - 0.5) * 1.6, sz = 1.0 + (((h >>> 20) & 255) / 255) * 0.5;
+        const a = ((h & 1023) / 1024) * Math.PI, t = (((h >>> 10) & 1023) / 1024 - 0.5) * 1.6, sz = (1.0 + (((h >>> 20) & 255) / 255) * 0.5) * scale;
         const ux = Math.cos(a) * sz, uz = Math.sin(a) * sz;
         const vx = Math.sin(a) * Math.sin(t) * sz, vy = Math.cos(t) * sz, vz = -Math.cos(a) * Math.sin(t) * sz;
         const cx = x + 0.5 + (((h >>> 6) & 15) / 15 - 0.5) * 0.5, cy = y + 0.5 + (((h >>> 14) & 15) / 15 - 0.5) * 0.5, cz = z + 0.5 + (((h >>> 22) & 15) / 15 - 0.5) * 0.5;
-        const base = pos.length / 3, tint = 0.75 + (((h >>> 3) & 255) / 255) * 0.5;
+        const base = pos.length / 3, tint = (0.75 + (((h >>> 3) & 255) / 255) * 0.5) * shadeK;
         for (const [su, sv, u, v] of [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) {
           pos.push(cx + ux * su * 0.5 + vx * sv * 0.5, cy + vy * sv * 0.5, cz + uz * su * 0.5 + vz * sv * 0.5);
           uv.push((28 + 0.01 + u * 0.98) / M.TILES, 0.01 + v * 0.98);
@@ -474,22 +519,30 @@
       h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
       const r = (h & 1023) / 1024, r2 = ((h >>> 10) & 1023) / 1024, r3 = ((h >>> 20) & 1023) / 1024;
       if (r > 0.985) return this.addCard(x + 0.5, y, z + 0.5, 29, 1.1 + r3 * 0.8, 0.85, r2 * Math.PI, pos, uv, col, nor, index);
-      if (r > 0.95) { for (let k = 0; k < 3; k++) this.addLeaves(x, y - 0.2, z, pos, uv, col, nor, index); return; }
-      if (r > 0.9) return;
-      const flower = r > 0.8;
-      const tile = flower ? 23 + Math.floor(r2 * 4) : 22;
-      const size = flower ? 0.7 : 0.95, hgt = flower ? 0.75 : 0.8 + r3 * 0.35;
-      const cx = x + 0.2 + r2 * 0.6, cz = z + 0.2 + r3 * 0.6, M = GC.models;
-      const tint = flower ? 1 : 0.82 + r3 * 0.3;
-      for (const [dx, dz] of [[1, 1], [1, -1]]) {
-        const base = pos.length / 3, hx = (dx * size) / 2 * 0.707, hz = (dz * size) / 2 * 0.707;
-        for (const [sx, top] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
-          pos.push(cx + sx * hx, y + top * hgt, cz + sx * hz);
-          uv.push((tile + 0.002 + (sx > 0 ? 0.996 : 0)) / M.TILES, 0.002 + top * 0.996);
-          col.push(tint, tint, tint);
-          nor.push(0, 1, 0);
+      if (r > 0.95) { for (let k = 0; k < 2; k++) this.addLeaves(x, y - 0.5 + k * 0.15, z, pos, uv, col, nor, index, 0.7); return; }
+      // Two or three finer tufts per block, with daisies (most common) and other flowers mixed in.
+      const M = GC.models;
+      const n = r < 0.45 ? 3 : 2;
+      for (let k = 0; k < n; k++) {
+        let q = Math.imul(h ^ Math.imul(k + 1, 2654435761), 1274126177) >>> 0;
+        q = (q ^ (q >>> 15)) >>> 0;
+        const a1 = (q & 255) / 255, a2 = ((q >>> 8) & 255) / 255, a3 = ((q >>> 16) & 255) / 255, a4 = (q >>> 24) / 255;
+        const flower = a4 > 0.84;
+        const tile = flower ? (a3 < 0.55 ? 23 : 24 + Math.floor(a3 * 3) % 3) : 22;
+        const size = flower ? 0.55 : 0.6 + a3 * 0.25, hgt = flower ? 0.55 + a1 * 0.2 : 0.5 + a3 * 0.35;
+        const cx = x + 0.15 + a1 * 0.7, cz = z + 0.15 + a2 * 0.7;
+        const tint = flower ? 1 : 0.8 + a2 * 0.35;
+        const yaw = a1 * Math.PI;
+        for (const ang of [yaw, yaw + Math.PI / 2]) {
+          const base = pos.length / 3, hx = Math.cos(ang) * size / 2, hz = Math.sin(ang) * size / 2;
+          for (const [sx, top] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
+            pos.push(cx + sx * hx + top * (a2 - 0.5) * 0.12, y + top * hgt, cz + sx * hz);
+            uv.push((tile + 0.01 + (sx > 0 ? 0.98 : 0)) / M.TILES, 0.01 + top * 0.98);
+            col.push(tint, tint, tint);
+            nor.push(0, 1, 0);
+          }
+          index.push(base, base + 1, base + 2, base, base + 2, base + 3);
         }
-        index.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
     }
 
@@ -612,7 +665,7 @@
             label.position.y = 1.15;
             group.add(label);
             if (n > 2) {
-              const b = this.beam(w.color, n === 4 ? 0.07 : 0.035, n === 4 ? 18 : 6, 0.35);
+              const b = this.beam(w.color, n === 4 ? 0.12 : 0.06, n === 4 ? 70 : 8, 0.38);
               group.add(b);
             }
           } else {
@@ -792,7 +845,7 @@
       this.sun.position.copy(t).addScaledVector(this.sunDir, 90);
       for (const c of this.clouds.children) {
         c.position.x += dt * 1.2;
-        if (c.position.x > 260) c.position.x -= 520;
+        if (c.position.x > W / 2 + 360) c.position.x -= 720;
       }
       this.renderer.setRenderTarget(this.rt);
       this.renderer.clear();
