@@ -4,16 +4,18 @@
   const { W, H, L, B, GROUND: G } = GC;
 
   // Part spawners, listed for the blue half and mirrored. Each one only ever offers parts of its
-  // own weapon; a mirrored pair shares a unit, so both teams see the same part there. Per weapon:
-  // 2-part 8 spawners, 3-part 6, 4-part 4. Every spot is open ground, the watchtower top (stairs)
-  // or a buried vault (stairs); trees and ruined walls are kept off them.
+  // own weapon. For 2- and 3-part weapons a mirrored pair shares a unit, so both teams see the same
+  // part there. A 4-part weapon has only four spawners, so each is its own unit and all four parts
+  // are always out: two on each half, swapping as parts rotate. Per weapon: 2-part 8, 3-part 6,
+  // 4-part 4. Every spot is open ground or the watchtower top (stairs); trees and ruined walls
+  // are kept off them. The 4-part spawners by the vaults sit beside the top of each staircase.
   const SPOTS = [
     ['sword', 23, 4], ['bow', 41, 4], ['bow', 14, 9], ['sword', 50, 9],
     ['sword', 12, 24], ['bow', 52, 20], ['bow', 27, 24], ['sword', 38, 26],
     ['hammer', 6, 30], ['crossbow', 58, 31], ['blunderbuss', 21, 35], ['hammer', 43, 37],
     ['crossbow', 50, 26, G + 6], ['blunderbuss', 32, 28],
     ['blunderbuss', 8, 16], ['hammer', 56, 15], ['crossbow', 32, 21],
-    ['drill', 10, 38, 3], ['rocket', 53, 42, 3], ['rail', 32, 45], ['rocket', 5, 51], ['drill', 59, 52],
+    ['drill', 13, 47], ['rocket', 56, 51], ['rail', 32, 45], ['rocket', 5, 51], ['drill', 59, 52],
   ];
   const nearSpot = (x, z, r) => SPOTS.some(([, sx, sz, fy]) => fy === undefined && Math.abs(sx - x) <= r && Math.abs(sz - z) <= r);
 
@@ -186,6 +188,13 @@
             fill(vx, floor, sz, vx + 1, floor, sz, B.PLANKS);
             fill(vx, floor + 1, sz, vx + 1, floor + 4, sz, B.AIR);
           }
+          // Where the ground rises above the top step, keep climbing until it is one step away.
+          for (let k = 1; k < 10; k++) {
+            const sz = vz + 8 + k, floor = G - 1 + k;
+            if (Math.max(this.surface(vx, sz), this.surface(vx + 1, sz)) <= floor) break;
+            fill(vx, floor, sz, vx + 1, floor, sz, B.PLANKS);
+            fill(vx, floor + 1, sz, vx + 1, floor + 4, sz, B.AIR);
+          }
           fill(vx, 3, vz + 1, vx + 1, 5, vz + 2, B.AIR);
         } else {
           const y = this.surface(vx, vz) + 1;
@@ -246,7 +255,7 @@
           const sz = mirrored ? L - 1 - z : z;
           const y = fixedY !== undefined ? fixedY : this.surface(x, z) + 1;
           if (fixedY === undefined) fill(x, y, sz, x, y + 2, sz, B.AIR);
-          spot(weapon, x, y, sz, unit);
+          spot(weapon, x, y, sz, GC.WEAPONS[weapon].parts.length === 4 ? `${unit}${mirrored ? 'r' : 'b'}` : unit);
         }
       });
       for (const x of [23, 41]) spot('rail', x, G + 1, half - 0.5, SPOTS.length + (x > 32 ? 1 : 0));

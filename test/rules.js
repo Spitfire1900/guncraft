@@ -100,6 +100,11 @@ const tests = {
       }
       assert.strictEqual(new Set(units.values()).size, units.size, w);
     }
+    // Every part of every weapon is out somewhere, so any weapon can be completed.
+    for (const w of GC.WEAPON_ORDER.slice(1)) {
+      const out = new Set(g.spawners.filter((s) => s.weapon === w).map((s) => s.index));
+      assert.strictEqual(out.size, WEAPONS[w].parts.length, w);
+    }
     const first = shown();
     // Take a part: it comes back the same part.
     const s0 = g.spawners.find((s) => s.weapon === 'crossbow');
@@ -130,6 +135,22 @@ const tests = {
     p.input.crouch = false;
     run(g, 1.5);
     assert(p.pos.y < top, 'walks off once standing');
+  },
+  'vault staircases never need more than a one-block step'() {
+    for (const seed of [5, 11, 3]) {
+      const w = new GC.World(seed, {});
+      for (const [vx, vz] of [[10, 38], [53, 42]]) for (const mirrored of [false, true]) {
+        let prev = null;
+        for (let k = 0; k < 22; k++) {
+          const z = mirrored ? GC.L - 1 - (vz + 2 + k) : vz + 2 + k;
+          let y = 3; // lowest standable spot in this column of the stairway
+          while (y < GC.H - 2 && !(w.solid(vx, y - 1, z) && !w.solid(vx, y, z) && !w.solid(vx, y + 1, z))) y++;
+          if (prev !== null) assert(y - prev <= 1, `seed ${seed} vault ${vx} step of ${y - prev}`);
+          prev = y;
+          if (k > 8 && y >= w.surface(vx, z) + 1) break;
+        }
+      }
+    }
   },
   'pickaxe digs a block over time and collects it'() {
     const g = fresh(), p = g.player;
