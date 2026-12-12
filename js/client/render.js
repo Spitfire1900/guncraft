@@ -90,10 +90,10 @@
         + ' vec3 nb = (texture2D(t, u + vec2(px.x, 0.0)).rgb + texture2D(t, u - vec2(px.x, 0.0)).rgb + texture2D(t, u + vec2(0.0, px.y)).rgb + texture2D(t, u - vec2(0.0, px.y)).rgb) * 0.25;'
         + ' c = max(c + (raw - nb) * sharp, 0.0); vec3 g = texture2D(b,u).rgb;'
         + ' float dz = texture2D(z,u).r; float ld = 0.08 / max(1.0 - dz * (1.0 - 0.08 / 500.0), 0.0001);'
-        + ' float far = smoothstep(55.0, 160.0, ld) * 0.55; float near = (1.0 - smoothstep(0.3, 1.2, ld)) * 0.6; c = mix(c, texture2D(f,u).rgb, max(far, near));'
+        + ' float far = smoothstep(55.0, 160.0, ld) * 0.55; float near = (1.0 - smoothstep(0.3, 1.2, ld)) * 0.25; c = mix(c, texture2D(f,u).rgb, max(far, near));'
         + ' c += g * 0.7; c *= 1.05; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
         + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 0.9); c *= vec3(1.04, 1.0, 0.94); c += (fract(sin(dot(u, vec2(12.9898,78.233))) * 43758.5453) - 0.5) * 0.025; gl_FragColor = vec4(c, 1.0); }',
-        { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() }, paint: { value: 0.85 }, sharp: { value: 1.2 } });
+        { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() }, paint: { value: 0.85 }, sharp: { value: 2.0 } });
     }
 
     bloom() {
@@ -150,7 +150,7 @@
       if (this.scene) this.scene.traverse((o) => this.release(o));
       this.scene = new THREE.Scene();
       const haze = 0xa9cfee;
-      this.scene.fog = new THREE.Fog(haze, 45, 260);
+      this.scene.fog = new THREE.Fog(haze, 28, 230);
       this.scene.add(new THREE.HemisphereLight(0xbfd6f2, 0x9a8a6a, 1.55));
       this.sunBase = new THREE.Vector3(-0.7, 0.68, -0.3).normalize();
       this.sunDir = this.sunBase.clone();
@@ -383,7 +383,7 @@
         return t;
       };
       const trunk = new THREE.MeshLambertMaterial({ map: tileTex(4, 2), color: 0xd0c0b0 });
-      const leaf = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0xd4dca0 });
+      const leaf = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0xb4c898 });
       const pine = new THREE.MeshLambertMaterial({ map: tileTex(6, 4), color: 0xb8c898 });
       const tree = (tx, tz, kind, sc) => {
         const g = new THREE.Group();
@@ -677,7 +677,7 @@
             label.position.y = 1.15;
             group.add(label);
             if (n > 2) {
-              const b = this.beam(w.color, n === 4 ? 0.12 : 0.06, n === 4 ? 70 : 8, 0.38);
+              const b = this.beam(w.color, n === 4 ? 0.06 : 0.035, n === 4 ? 70 : 8, 0.42);
               group.add(b);
             }
           } else {
