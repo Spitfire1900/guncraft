@@ -327,6 +327,40 @@
         lake.position.set(x, G + 0.02, z);
         this.scene.add(lake);
       }
+      // Tree line around the fence: blocky oaks and tiered pines standing on the meadow.
+      const trunk = new THREE.MeshLambertMaterial({ color: 0x6b4a2a });
+      const leaf = new THREE.MeshLambertMaterial({ color: 0x3f7f2a });
+      const pine = new THREE.MeshLambertMaterial({ color: 0x2b6a30 });
+      const tree = (tx, tz, kind, sc) => {
+        const g = new THREE.Group();
+        const th = (kind ? 9 : 6) * sc;
+        const t = new THREE.Mesh(GC.models.geo(1.4 * sc, th, 1.4 * sc), trunk);
+        t.position.y = th / 2;
+        g.add(t);
+        if (kind) {
+          for (let k = 0; k < 5; k++) {
+            const w = (8 - k * 1.5) * sc, c = new THREE.Mesh(GC.models.geo(w, 2.2 * sc, w), pine);
+            c.position.y = th - 1 + k * 2.2 * sc;
+            g.add(c);
+          }
+        } else {
+          for (const [w, h, y, o] of [[9, 4, 0, 0], [7, 3, 3, 0.6], [4.5, 2.5, 5.2, -0.5]]) {
+            const c = new THREE.Mesh(GC.models.geo(w * sc, h * sc, w * sc), leaf);
+            c.position.set(o, th + y * sc - 1, 0);
+            g.add(c);
+          }
+        }
+        g.position.set(tx, G, tz);
+        g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+        this.scene.add(g);
+      };
+      for (let i = 0; i < 70; i++) {
+        const side = rand();
+        let tx, tz;
+        if (side < 0.5) { tx = -4 - rand() * 24; tz = -20 + rand() * (L + 40); } else { tx = W + 4 + rand() * 20; tz = -20 + rand() * (L + 40); }
+        if (rand() < 0.35) { tx = -10 + rand() * (W + 20); tz = rand() < 0.5 ? -6 - rand() * 22 : L + 6 + rand() * 22; }
+        tree(tx, tz, rand() < 0.5 ? 1 : 0, 0.9 + rand() * 0.6);
+      }
       for (let i = 0; i < 26; i++) {
         const a = rand() * Math.PI * 2, dist = 150 + rand() * 80;
         const hx = W / 2 + Math.cos(a) * dist, hz = L / 2 + Math.sin(a) * dist;

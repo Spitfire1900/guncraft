@@ -108,7 +108,7 @@
         }
       const edge = d2 - d1;
       const tone = 0.78 + hh(id, 5, 3) * 0.4;
-      let c = mix([116, 112, 106], [150, 142, 130], hh(id, 9, 3));
+      let c = mix([122, 112, 100], [162, 146, 124], hh(id, 9, 3));
       c = shade(c, tone * (0.85 + fbm(x, y, 11) * 0.35));
       if (edge < 3.2) c = shade(c, 0.45 + edge * 0.12);
       else if (edge < 6) c = shade(c, 0.85 + (edge - 3.2) * 0.05);
@@ -187,17 +187,20 @@
       ctx.ellipse(tile0(28) + x, y, 5.5 + hh(i, 4, 70) * 3.5, 3 + hh(i, 5, 70) * 2, hh(i, 6, 70) * 3.14, 0, 7);
       ctx.fill();
     }
-    // Stone brick: running-bond courses, individually toned and chipped, dark recessed mortar.
+    // Rough-cut stone blocks: two courses of chunky, individually bevelled and chipped stones.
     put(9, (x, y) => {
-      const bh = 16, bw = 32, row = Math.floor(y / bh), off = (row % 2) * (bw / 2);
+      const bh = 32, bw = 32, row = Math.floor(y / bh), off = row % 2 ? 14 : 0;
       const bx = Math.floor((x + off) / bw), fx = (x + off) % bw, fy = y % bh;
-      const mortar = Math.min(fx, bw - 1 - fx, fy, bh - 1 - fy);
-      const tone = 0.82 + hh(bx, row, 51) * 0.36;
-      let c = shade(mix([118, 106, 94], [166, 150, 128], fbm(x, y, 52)), tone);
-      c = shade(c, 0.78 + fbm(x * 2, y * 2, 53) * 0.4 + (hh(x, y, 55) - 0.5) * 0.12);
-      if (mortar < 2) return shade([70, 62, 56], 0.8 + fbm(x, y, 54) * 0.4);
-      if (mortar < 4) c = shade(c, 0.78 + (mortar - 2) * 0.11); // chipped, shadowed edge
-      if (fy < 5 && mortar >= 4) c = shade(c, 1.1);            // lit top lip
+      const edge = Math.min(fx, bw - 1 - fx, fy, bh - 1 - fy);
+      const id = bx * 3 + row;
+      const warm = hh(id, 1, 51);
+      let c = mix([112, 106, 98], [164, 150, 130], warm * 0.7 + fbm(x, y, 52) * 0.5);
+      c = shade(c, 0.78 + fbm(x * 2, y * 2, 53) * 0.45 + (hh(x, y, 55) - 0.5) * 0.14);
+      const wob = fbm(x, y, 56) * 3.2;
+      if (edge + wob < 2.5) return shade([58, 52, 48], 0.8 + fbm(x, y, 54) * 0.4);
+      if (edge + wob < 6) c = shade(c, 0.62 + (edge + wob - 2.5) * 0.11);   // rounded, shadowed rim
+      else if (fy < 9 && fx > 4 && fx < bw - 5) c = shade(c, 1.12);         // sun-catching top face
+      if (hh(x >> 2, y >> 2, 57) > 0.93) c = shade(c, 0.78);                 // pits
       return c;
     });
   }
