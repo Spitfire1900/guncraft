@@ -107,6 +107,7 @@
       this.spawners = this.world.spawnerSpots.map((s) => ({ ...s, pickup: null, wait: 0, index: 0 }));
       this.partEpoch = -1;
       this.partBase = {};
+      this.partSlot = this.assignPartSlots();
       this.rotateParts();
 
       const levels = Object.keys(GC.DIFFICULTY);
@@ -149,6 +150,39 @@
      * At each rotation every spawner switches to a different part. A weapon's spawners show
      * different parts from each other, and a mirrored pair shows the same part to both teams.
      */
+    /**
+     * Where a weapon has more spawner units than parts, some units must show the same part.
+     * Pick which ones so those twins sit as far apart as possible: per weapon, unit -> slot.
+     */
+    assignPartSlots() {
+      const slots = {};
+      for (const weapon of GC.WEAPON_ORDER) {
+        const n = WEAPONS[weapon].parts.length;
+        const spots = this.spawners.filter((s) => s.weapon === weapon);
+        const units = [...new Set(spots.map((s) => s.unit))];
+        slots[weapon] = {};
+        if (!n || !units.length) continue;
+        let best = units.map((_, i) => i % n), bestScore = -1;
+        if (units.length > n && n ** units.length <= 1 << 16) {
+          const at = units.map((u) => spots.filter((s) => s.unit === u));
+          const gap = (i, j) => Math.min(...at[i].flatMap((a) => at[j].map((b) => Math.hypot(a.x - b.x, a.z - b.z))));
+          const pick = new Array(units.length).fill(0);
+          for (let k = 0; k < n ** units.length; k++) {
+            for (let i = 0, r = k; i < units.length; i++, r = Math.floor(r / n)) pick[i] = r % n;
+            const counts = new Array(n).fill(0);
+            pick.forEach((p) => counts[p]++);
+            if (Math.max(...counts) - Math.min(...counts) > 1) continue; // every part out, evenly
+            let score = Infinity;
+            for (let i = 0; i < units.length; i++)
+              for (let j = i + 1; j < units.length; j++) if (pick[i] === pick[j]) score = Math.min(score, gap(i, j));
+            if (score > bestScore) { bestScore = score; best = [...pick]; }
+          }
+        }
+        units.forEach((u, i) => { slots[weapon][u] = best[i]; });
+      }
+      return slots;
+    }
+
     rotateParts() {
       this.partEpoch = Math.floor(this.elapsed / RULES.partRotate);
       for (const weapon of GC.WEAPON_ORDER) {
@@ -157,11 +191,8 @@
         const prev = this.partBase[weapon];
         this.partBase[weapon] = prev === undefined ? Math.floor(this.rand() * n) : (prev + 1 + Math.floor(this.rand() * (n - 1))) % n;
       }
-      const units = {};
       for (const s of this.spawners) {
-        const list = (units[s.weapon] = units[s.weapon] || []);
-        if (!list.includes(s.unit)) list.push(s.unit);
-        const index = (this.partBase[s.weapon] + list.indexOf(s.unit)) % s.tier;
+        const index = (this.partBase[s.weapon] + this.partSlot[s.weapon][s.unit]) % s.tier;
         if (index === s.index && s.pickup) continue;
         s.index = index;
         if (s.pickup) { // swap the part waiting there for the new one

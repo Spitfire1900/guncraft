@@ -288,6 +288,19 @@ const tests = {
     run(g, GC.RULES.respawn + 0.5);
     assert.strictEqual(p.blockCount(), 36);
   },
+  'spawners showing the same part sit far apart, on every rotation'() {
+    for (const seed of [5, 11, 2016]) {
+      const g = new GC.Game({ seed });
+      for (let epoch = 0; epoch < 4; epoch++) {
+        for (const a of g.spawners)
+          for (const b of g.spawners)
+            if (a !== b && a.weapon === b.weapon && a.index === b.index)
+              assert(Math.hypot(a.x - b.x, a.z - b.z) >= 25, `${a.weapon} ${a.index} at ${a.x},${a.z} and ${b.x},${b.z}`);
+        g.elapsed += GC.RULES.partRotate;
+        g.rotateParts();
+      }
+    }
+  },
   'every projectile knocks out the block it hits'() {
     for (const w of ['bow', 'rifle', 'blunderbuss', 'rail']) {
       const { g, p, y } = range(w);
