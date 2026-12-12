@@ -97,6 +97,7 @@
       });
       this.rebuild(Infinity);
       this.buildWalls();
+      this.buildScenery();
 
       this.avatars = new Map();
       for (const a of game.actors) this.addAvatar(a);
@@ -210,7 +211,7 @@
       tile.width = tile.height = size;
       tile.getContext('2d').drawImage(this.atlas, M.FACES[GC.B.BRICK][1] * size, 0, size, size, 0, 0, size, size);
       const top = new THREE.MeshLambertMaterial({ color: 0x8a8e96 });
-      const height = GC.GROUND + 7;
+      const height = GC.GROUND + 2.5;
       for (const [w, d, x, z] of [[W + 2, 1, W / 2, -0.5], [W + 2, 1, W / 2, L + 0.5], [1, L, -0.5, L / 2], [1, L, W + 0.5, L / 2]]) {
         const t = new THREE.CanvasTexture(tile);
         t.magFilter = t.minFilter = THREE.NearestFilter;
@@ -222,6 +223,33 @@
         m.position.set(x, height / 2, z);
         m.castShadow = m.receiveShadow = true;
         this.scene.add(m);
+      }
+    }
+
+    /** Scenery beyond the fence: meadow, a lake and rolling hills in the haze. */
+    buildScenery() {
+      const rand = GC.rng(21), G = GC.GROUND + 1;
+      const grass = new THREE.MeshLambertMaterial({ color: 0x5fa03a });
+      const meadow = new THREE.Mesh(new THREE.BoxGeometry(900, 4, 900), grass);
+      meadow.position.set(W / 2, G - 2.02, L / 2);
+      meadow.receiveShadow = true;
+      this.scene.add(meadow);
+      const water = new THREE.MeshPhongMaterial({ color: 0x2f7fc4, shininess: 90, specular: 0xbfe0ff, transparent: true, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      for (const [x, z, w, d] of [[W + 70, L / 2, 110, L + 60], [-62, L * 0.35, 90, L * 0.8]]) {
+        const lake = new THREE.Mesh(new THREE.PlaneGeometry(w, d), water);
+        lake.rotation.x = -Math.PI / 2;
+        lake.position.set(x, G + 0.02, z);
+        this.scene.add(lake);
+      }
+      for (let i = 0; i < 26; i++) {
+        const a = rand() * Math.PI * 2, dist = 150 + rand() * 80;
+        const hx = W / 2 + Math.cos(a) * dist, hz = L / 2 + Math.sin(a) * dist;
+        for (let k = 0; k < 4; k++) {
+          const m = new THREE.Mesh(GC.models.geo(1, 1, 1), grass);
+          m.scale.set(46 - k * 9, 7 + k * 6, 46 - k * 9);
+          m.position.set(hx, G + (7 + k * 6) / 2 - 3, hz);
+          this.scene.add(m);
+        }
       }
     }
 
