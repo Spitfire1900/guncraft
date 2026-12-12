@@ -58,6 +58,9 @@
       const opts = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true };
       this.rt = new THREE.WebGLRenderTarget(4, 4, opts);
       this.rt.texture.generateMipmaps = false;
+      this.rt.depthTexture = new THREE.DepthTexture(4, 4);
+      this.dof = new THREE.WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false });
+      this.glow = new THREE.WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false });
       this.blur = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false }));
       this.fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       const quad = (frag, uniforms) => {
@@ -73,10 +76,13 @@
       };
       this.passBright = quad('uniform sampler2D t; void main(){ vec3 c = texture2D(t,u).rgb; float l = max(c.r,max(c.g,c.b)); gl_FragColor = vec4(c * smoothstep(0.78, 1.15, l), 1.0); }', { t: { value: null } });
       this.passBlur = quad('uniform sampler2D t; uniform vec2 d; void main(){ vec3 c = texture2D(t,u).rgb*0.227; c += (texture2D(t,u+d*1.38).rgb+texture2D(t,u-d*1.38).rgb)*0.316; c += (texture2D(t,u+d*3.23).rgb+texture2D(t,u-d*3.23).rgb)*0.070; gl_FragColor = vec4(c,1.0); }', { t: { value: null }, d: { value: new THREE.Vector2() } });
-      this.passComp = quad('uniform sampler2D t; uniform sampler2D b; uniform vec2 px; void main(){ vec3 c = texture2D(t,u).rgb; vec3 g = texture2D(b,u).rgb;'
+      this.passCopy = quad('uniform sampler2D t; void main(){ gl_FragColor = vec4(texture2D(t,u).rgb, 1.0); }', { t: { value: null } });
+      this.passComp = quad('uniform sampler2D t; uniform sampler2D b; uniform sampler2D z; uniform sampler2D f; uniform vec2 px; void main(){ vec3 c = texture2D(t,u).rgb; vec3 g = texture2D(b,u).rgb;'
+        + ' float dz = texture2D(z,u).r; float ld = 0.08 / max(1.0 - dz * (1.0 - 0.08 / 500.0), 0.0001);'
+        + ' float far = smoothstep(26.0, 80.0, ld); float near = (1.0 - smoothstep(0.35, 1.6, ld)) * 0.7; c = mix(c, texture2D(f,u).rgb, max(far, near) * 0.85);'
         + ' c += g * 0.85; c *= 1.1; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
         + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 1.12); gl_FragColor = vec4(c, 1.0); }',
-        { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } });
+        { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() } });
     }
 
     bloom() {
@@ -92,8 +98,23 @@
         this.passBlur.m.uniforms.d.value.set(0, 1 / bh);
         run(this.passBlur, this.blur[0]);
       }
+      this.passCopy.m.uniforms.t.value = this.blur[0].texture;
+      run(this.passCopy, this.glow);
+      // Depth of field: blur a copy of the whole frame, mixed in by distance.
+      this.passCopy.m.uniforms.t.value = this.rt.texture;
+      run(this.passCopy, this.blur[0]);
+      for (let i = 0; i < 2; i++) {
+        this.passBlur.m.uniforms.t.value = this.blur[0].texture;
+        this.passBlur.m.uniforms.d.value.set(1.5 / bw, 0);
+        run(this.passBlur, this.blur[1]);
+        this.passBlur.m.uniforms.t.value = this.blur[1].texture;
+        this.passBlur.m.uniforms.d.value.set(0, 1.5 / bh);
+        run(this.passBlur, i ? this.dof : this.blur[0]);
+      }
       this.passComp.m.uniforms.t.value = this.rt.texture;
-      this.passComp.m.uniforms.b.value = this.blur[0].texture;
+      this.passComp.m.uniforms.z.value = this.rt.depthTexture;
+      this.passComp.m.uniforms.f.value = this.dof.texture;
+      this.passComp.m.uniforms.b.value = this.glow.texture;
       run(this.passComp, null);
     }
 
@@ -103,7 +124,8 @@
       if (!this.rt) this.initBloom();
       const pr = this.renderer.getPixelRatio();
       this.rt.setSize(w * pr, h * pr);
-      for (const b of this.blur) b.setSize(Math.ceil((w * pr) / 2), Math.ceil((h * pr) / 2));
+      this.rt.depthTexture.image = { width: Math.floor(w * pr), height: Math.floor(h * pr) };
+      for (const b of [...this.blur, this.dof, this.glow]) b.setSize(Math.ceil((w * pr) / 2), Math.ceil((h * pr) / 2));
       for (const c of [this.camera, this.handCamera]) {
         c.aspect = w / h;
         c.updateProjectionMatrix();
