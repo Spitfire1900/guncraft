@@ -47,6 +47,16 @@
       const t = (hash(cx, row) - 0.5) * 44;
       return [128 + t, 126 + t, 130 + t];
     });
+    // Mossy cobble: the same stones with moss creeping over the seams and some stones.
+    paint(27, [128, 128, 132], 14, (x, y) => {
+      const row = Math.floor(y / 5), off = (row % 2) * 3, cx = Math.floor((x + off) / 6);
+      const seam = y % 5 === 4 || (x + off) % 6 === 5;
+      const moss = hash(x + 31, y + 17) < (seam ? 0.7 : 0.16) || hash(cx + 9, row + 9) > 0.86;
+      if (moss) return [62 + hash(x, y) * 30, 108 + hash(y, x) * 36, 46];
+      if (seam) return [82, 82, 88];
+      const t = (hash(cx, row) - 0.5) * 44;
+      return [128 + t, 126 + t, 130 + t];
+    });
     paint(4, [104, 78, 48], 16, (x, y) => (x % 4 === 0 ? [74, 54, 34] : hash(x, y) > 0.92 ? [128, 98, 62] : null));
     paint(5, [168, 134, 84], 14, (x, y) => (Math.floor(Math.hypot(x - 7.5, y - 7.5)) % 3 === 0 ? [122, 94, 58] : null));
     // Leaves: deep green clumps with bright sunlit specks and see-through gaps shaded dark.

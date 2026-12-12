@@ -26,7 +26,7 @@
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.3;
+      this.renderer.toneMappingExposure = 1.1;
 
       this.atlas = M.makeAtlas();
       const tex = new THREE.CanvasTexture(this.atlas);
@@ -69,9 +69,9 @@
       this.scene = new THREE.Scene();
       const haze = 0xbfdcf0;
       this.scene.fog = new THREE.Fog(haze, 70, 190);
-      this.scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x7a9a50, 2.1));
+      this.scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x7a9a50, 1.8));
       this.sunDir = new THREE.Vector3(0.55, 0.75, 0.35).normalize();
-      this.sun = new THREE.DirectionalLight(0xfff0d2, 3.0);
+      this.sun = new THREE.DirectionalLight(0xfff0d2, 3.3);
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(2048, 2048);
       const sc = this.sun.shadow.camera;
@@ -204,12 +204,23 @@
     }
 
     buildWalls() {
-      const mat = new THREE.MeshLambertMaterial({ color: 0x7c8088, side: THREE.DoubleSide });
-      const top = new THREE.MeshLambertMaterial({ color: 0x5a5e66 });
+      // Perimeter: weathered stone brick, tiled along each wall.
+      const M = GC.models, size = 16;
+      const tile = document.createElement('canvas');
+      tile.width = tile.height = size;
+      tile.getContext('2d').drawImage(this.atlas, M.FACES[GC.B.BRICK][1] * size, 0, size, size, 0, 0, size, size);
+      const top = new THREE.MeshLambertMaterial({ color: 0x8a8e96 });
       const height = GC.GROUND + 7;
       for (const [w, d, x, z] of [[W + 2, 1, W / 2, -0.5], [W + 2, 1, W / 2, L + 0.5], [1, L, -0.5, L / 2], [1, L, W + 0.5, L / 2]]) {
+        const t = new THREE.CanvasTexture(tile);
+        t.magFilter = t.minFilter = THREE.NearestFilter;
+        t.generateMipmaps = false;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(Math.max(w, d), height);
+        const mat = new THREE.MeshLambertMaterial({ map: t, color: 0xd8d0c8, side: THREE.DoubleSide });
         const m = new THREE.Mesh(new THREE.BoxGeometry(w, height, d), [mat, mat, top, mat, mat, mat]);
         m.position.set(x, height / 2, z);
+        m.castShadow = m.receiveShadow = true;
         this.scene.add(m);
       }
     }
@@ -227,7 +238,11 @@
             for (const d of DIRS) {
               const [nx, ny, nz] = d.n;
               if (world.get(x + nx, y + ny, z + nz)) continue;
-              const tile = M.FACES[id][d.face];
+              let tile = M.FACES[id][d.face];
+              if (id === GC.B.STONE && d.face === 0) {
+                const hh = Math.imul(x * 31 + 7, 2654435761) ^ Math.imul(z * 17 + 3, 2246822519);
+                if (((hh >>> 7) & 255) < 90) tile = 27;
+              }
               const base = pos.length / 3;
               const ao = [];
               // Underground faces are darker.
