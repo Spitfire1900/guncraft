@@ -509,6 +509,7 @@
               });
               if (ao[0] + ao[2] <= ao[1] + ao[3]) index.push(base, base + 1, base + 2, base, base + 2, base + 3);
               else index.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+              if (id === GC.B.WOOD && ny === 0 && world.get(x, y + 1, z) !== GC.B.PLANKS) this.addBark(x, y, z, d, tile, (col[col.length - 1] + col[col.length - 4]) / 2, pos, uv, col, nor, index);
               if (id === GC.B.BRICK && ny === 0) this.addStones(x, y, z, d, tile, (col[col.length - 1] + col[col.length - 4]) / 2, pos, uv, col, nor, index);
             }
           }
@@ -529,20 +530,7 @@
 
     /** Rough stacked stones: each stone drawn on a pillar face juts out by its own amount, textured to line up with the tile. */
     addStones(x, y, z, d, tile, light, pos, uv, col, nor, index) {
-      const M = GC.models, [nx, , nz] = d.n;
-      const o = d.c[0], U = [d.c[1][0] - o[0], 0, d.c[1][2] - o[2]];
-      const at = (u, v, p) => [x + o[0] + U[0] * u + nx * p, y + v, z + o[2] + U[2] * u + nz * p];
-      const tu = (u) => (tile + 0.01 + u * 0.98) / M.TILES, tv = (v) => 0.01 + v * 0.98;
-      const quad = (a, b, c2, e, uvs, k, n) => {
-        const base = pos.length / 3;
-        for (const [i, q] of [a, b, c2, e].entries()) {
-          pos.push(q[0], q[1], q[2]);
-          nor.push(n[0], n[1], n[2]);
-          uv.push(uvs[i][0], uvs[i][1]);
-          col.push(k, k, k);
-        }
-        index.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      };
+      const [nx, , nz] = d.n;
       for (let row = 0; row < 2; row++) {
         const off = row ? 14 / 64 : 0, v0 = row ? 0.04 : 0.54, v1 = row ? 0.46 : 0.96;
         for (let k = 0; k < 3; k++) {
@@ -553,16 +541,47 @@
           if ((h & 255) < 90) continue;
           const p = 0.04 + ((h >>> 8) & 255) / 255 * 0.14, tint = light * (0.88 + ((h >>> 16) & 255) / 255 * 0.24);
           const lift = (((h >>> 24) & 15) / 15 - 0.5) * 0.03;
-          const a = at(ua, v0 + lift, p), b = at(ub, v0 + lift, p), c2 = at(ub, v1 + lift, p), e = at(ua, v1 + lift, p);
-          quad(a, b, c2, e, [[tu(ua), tv(v0)], [tu(ub), tv(v0)], [tu(ub), tv(v1)], [tu(ua), tv(v1)]], tint * 1.04, d.n);
-          // The stone's sides, back to the wall: top catches sky light, the rest are in shade.
-          const edgeUV = [[tu(ua), tv(v1)], [tu(ub), tv(v1)], [tu(ub), tv(v1 - 0.06)], [tu(ua), tv(v1 - 0.06)]];
-          quad(at(ua, v1 + lift, p), at(ub, v1 + lift, p), at(ub, v1 + lift, 0), at(ua, v1 + lift, 0), edgeUV, tint * 1.12, [0, 1, 0]);
-          quad(at(ub, v0 + lift, p), at(ua, v0 + lift, p), at(ua, v0 + lift, 0), at(ub, v0 + lift, 0), edgeUV, tint * 0.55, [0, -1, 0]);
-          quad(at(ub, v0 + lift, 0), at(ub, v1 + lift, 0), at(ub, v1 + lift, p), at(ub, v0 + lift, p), edgeUV, tint * 0.75, U);
-          quad(at(ua, v1 + lift, 0), at(ua, v0 + lift, 0), at(ua, v0 + lift, p), at(ua, v1 + lift, p), edgeUV, tint * 0.75, [-U[0], 0, -U[2]]);
+          this.slab(x, y, z, d, tile, ua, ub, v0 + lift, v1 + lift, p, tint, pos, uv, col, nor, index);
         }
       }
+    }
+
+    /** Gnarled bark: raised vertical ridges on tree trunks so they read thicker and rougher than a plain block. */
+    addBark(x, y, z, d, tile, light, pos, uv, col, nor, index) {
+      const [nx, , nz] = d.n;
+      for (let k = 0; k < 3; k++) {
+        let h = (Math.imul(x, 73856093) ^ Math.imul(z, 83492791) ^ Math.imul(k * 7 + nx * 3 + nz * 5 + 5, 2654435761)) >>> 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+        const w = 0.22 + (h & 63) / 63 * 0.14, c = (k + 0.5) / 3 + (((h >>> 6) & 63) / 63 - 0.5) * 0.1;
+        const p = 0.06 + ((h >>> 12) & 255) / 255 * 0.12, tint = light * (0.85 + ((h >>> 20) & 255) / 255 * 0.25);
+        this.slab(x, y, z, d, tile, Math.max(0.02, c - w / 2), Math.min(0.98, c + w / 2), 0, 1, p, tint, pos, uv, col, nor, index);
+      }
+    }
+
+    /** A raised slab on one side face of block (x,y,z): face rect u in [ua,ub], v in [v0,v1], standing out p. */
+    slab(x, y, z, d, tile, ua, ub, v0, v1, p, tint, pos, uv, col, nor, index) {
+      const M = GC.models, [nx, , nz] = d.n;
+      const o = d.c[0], U = [d.c[1][0] - o[0], 0, d.c[1][2] - o[2]];
+      const at = (u, v, q) => [x + o[0] + U[0] * u + nx * q, y + v, z + o[2] + U[2] * u + nz * q];
+      const tu = (u) => (tile + 0.01 + u * 0.98) / M.TILES, tv = (v) => 0.01 + Math.min(1, Math.max(0, v)) * 0.98;
+      const quad = (a, b, c2, e, uvs, k, n) => {
+        const base = pos.length / 3;
+        for (const [i, q] of [a, b, c2, e].entries()) {
+          pos.push(q[0], q[1], q[2]);
+          nor.push(n[0], n[1], n[2]);
+          uv.push(uvs[i][0], uvs[i][1]);
+          col.push(k, k, k);
+        }
+        index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      };
+      quad(at(ua, v0, p), at(ub, v0, p), at(ub, v1, p), at(ua, v1, p), [[tu(ua), tv(v0)], [tu(ub), tv(v0)], [tu(ub), tv(v1)], [tu(ua), tv(v1)]], tint * 1.04, d.n);
+      // Sides, back to the wall: the top catches sky light, the rest are in shade.
+      const edgeUV = [[tu(ua), tv(v1)], [tu(ub), tv(v1)], [tu(ub), tv(v1 - 0.06)], [tu(ua), tv(v1 - 0.06)]];
+      const sideUV = [[tu(ua), tv(v0)], [tu(ua), tv(v1)], [tu(ua + 0.06), tv(v1)], [tu(ua + 0.06), tv(v0)]];
+      if (v1 < 1) quad(at(ua, v1, p), at(ub, v1, p), at(ub, v1, 0), at(ua, v1, 0), edgeUV, tint * 1.12, [0, 1, 0]);
+      if (v0 > 0) quad(at(ub, v0, p), at(ua, v0, p), at(ua, v0, 0), at(ub, v0, 0), edgeUV, tint * 0.55, [0, -1, 0]);
+      quad(at(ub, v0, 0), at(ub, v1, 0), at(ub, v1, p), at(ub, v0, p), sideUV, tint * 0.75, U);
+      quad(at(ua, v1, 0), at(ua, v0, 0), at(ua, v0, p), at(ua, v1, p), sideUV, tint * 0.75, [-U[0], 0, -U[2]]);
     }
 
     /** One upright cross of two cards using atlas tile `tile` (rocks). */
@@ -619,7 +638,7 @@
       if (r > 0.95) { for (let k = 0; k < 2; k++) this.addLeaves(x, y - 0.5 + k * 0.15, z, pos, uv, col, nor, index, 0.7); return; }
       // Two or three finer tufts per block, with daisies (most common) and other flowers mixed in.
       const M = GC.models;
-      const n = r < 0.45 ? 3 : 2;
+      const n = r < 0.45 ? 4 : 3;
       for (let k = 0; k < n; k++) {
         let q = Math.imul(h ^ Math.imul(k + 1, 2654435761), 1274126177) >>> 0;
         q = (q ^ (q >>> 15)) >>> 0;
