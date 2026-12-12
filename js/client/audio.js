@@ -531,7 +531,7 @@
         whoosh(s, 0, 0.5, 110, 420, 1.1, 1.3);
         whoosh(s, 0.04, 0.45, 300, 900, 0.45, 1.5);
         // The air shoved aside by the head: a deep "vwoom" you feel more than hear.
-      s.tone({ dur: 0.5, amp: 2, f: (t) => 55 + 45 * Math.exp(-(((t - 0.22) / 0.1) ** 2)), env: E.bell(0.22, 0.12, 0.12) });
+      s.tone({ dur: 0.5, amp: 3, f: (t) => 55 + 45 * Math.exp(-(((t - 0.22) / 0.1) ** 2)), env: E.bell(0.22, 0.12, 0.12) });
       s.noise({ dur: 0.5, amp: 1.1, type: 'lp', f: 170, env: E.bell(0.22, 0.12, 0.1) });
         s.noise({ at: 0.02, dur: 0.12, amp: 0.1, type: 'bp', f: 1800, q: 6, env: E.swell(0.04, 0.03) }); // the haft creaks
         s.post([['drive', 1.4]]);
@@ -808,7 +808,7 @@
 
     def('use:pickaxe', 30, -14, 0.15, 0.3, WEAPON['use:pickaxe']);
     def('use:sword', 30, -11.5, 0.15, 0.35, WEAPON['use:sword']);
-    def('use:hammer', 45, -9.5, 0.2, 0.6, WEAPON['use:hammer']);
+    def('use:hammer', 45, -8.5, 0.2, 0.6, WEAPON['use:hammer']);
     def('use:bow', 38, -9, 0.2, 0.5, WEAPON['use:bow']);
     def('use:rifle', 75, -8, 0.6, 0.95, WEAPON['use:rifle'], { pitch: 0.025 });
     def('use:blunderbuss', 90, -7, 0.65, 1.4, WEAPON['use:blunderbuss'], { pitch: 0.03 });
