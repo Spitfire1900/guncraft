@@ -97,8 +97,8 @@
         + ' float dz = texture2D(z,u).r; float ld = 0.08 / max(1.0 - dz * (1.0 - 0.08 / 500.0), 0.0001);'
         + ' float far = smoothstep(70.0, 200.0, ld) * 0.25; float near = 0.0; c = mix(c, texture2D(f,u).rgb, max(far, near));'
         + ' c += vec3(1.0, 0.86, 0.66) * sunScr.z * exp(-2.4 * length((u - sunScr.xy) * vec2(px.y / px.x, 1.0)));'
-        + ' c += g * 0.7; float skyM = step(0.99999, dz); vec3 pre = c; c *= 1.05; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); c = mix(c, pre, skyM); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
-        + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 0.9); c *= mix(vec3(1.04, 1.0, 0.94), vec3(1.0), skyM); c += (fract(sin(dot(u, vec2(12.9898,78.233))) * 43758.5453) - 0.5) * 0.025; gl_FragColor = vec4(c, 1.0); }',
+        + ' c += g * 0.7; float skyM = step(0.99999, dz); vec3 pre = c; c *= 1.05; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); c = mix(c, pre, skyM); c = clamp((c - 0.45) * 1.08 + 0.45, 0.0, 1.0); float v = distance(u, vec2(0.5)); c *= 1.0 - smoothstep(0.45, 0.95, v) * 0.35;'
+        + ' c = mix(vec3(dot(c, vec3(0.299,0.587,0.114))), c, 0.82); c *= mix(vec3(1.04, 1.0, 0.94), vec3(1.0), skyM); c += (fract(sin(dot(u, vec2(12.9898,78.233))) * 43758.5453) - 0.5) * 0.025; gl_FragColor = vec4(c, 1.0); }',
         { t: { value: null }, b: { value: null }, z: { value: null }, f: { value: null }, px: { value: new THREE.Vector2() }, paint: { value: 0.85 }, sharp: { value: 2.0 }, sunScr: { value: new THREE.Vector3() } });
     }
 
