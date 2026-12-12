@@ -29,13 +29,15 @@ Or open `index.html` from a local copy. There is no build step or install, and i
 Press **~** during a match. It pauses the match while open. Type `help` for the full list. Highlights:
 `give <weapon|all>`, `god`, `fly`, `infammo`, `instadig`, `speed <x>`, `tp base|cube|<name>|x y z`,
 `kill enemies`, `freeze` (bots), `timescale <x>`, `skip <s>`, `rotate` (spawner parts), `spawners`,
-`who`, `stats` (debug overlay), `restart [seed] [mode]`. Tab completes; Up/Down recalls history.
+`who`, `stats` (debug overlay), `minimap` (there is no minimap otherwise), `restart [seed] [mode]`. Tab completes; Up/Down recalls history.
 
 ## Rules
 
 - You always spawn with just a pickaxe.
 - Weapons are assembled from 2, 3 or 4 parts. More parts means more power.
 - Every arrow, bullet and pellet knocks out the block it hits (base walls in Castle siege excepted).
+- The Thunder Rail's bolt passes through every player in its path and bores through up to 3 blocks, losing a third of its power with each; a headshot always kills.
+- You step up one-block ledges without jumping. Crouching makes you harder for bots to spot and hides your name tag from enemies.
 - On death up to 4 parts drop, in pairs from one weapon, highest tier first and at most two per tier (a tier gives more only when the others run out). Everything else is destroyed.
 - Each part spawner always offers parts of the same weapon, and the part it shows changes every 2 minutes. A beacon is faint when you already hold that part.
 - Take the cube to the enemy target pad, hold E to plant, then keep it from being defused.
@@ -45,8 +47,8 @@ Press **~** during a match. It pauses the match while open. Type `help` for the 
 | --- | --- | --- |
 | 0 | Pickaxe | |
 | 2 | Sword | Bow |
-| 3 | War Hammer (smashes blocks) | Rifle, Blunderbuss |
-| 4 | Power Drill (bores 3×3 tunnels) | Rocket Launcher (blows up blocks), Thunder Rail |
+| 3 | War Hammer (smashes blocks), Power Drill (bores 3×3 tunnels) | Rifle |
+| 4 | | Blunderbuss, Rocket Launcher (blows up blocks), Thunder Rail (pierces every player and up to 3 blocks) |
 
 Ammo refills slowly at your base, or by picking up a part of a weapon you already have.
 

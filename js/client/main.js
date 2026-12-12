@@ -20,6 +20,7 @@
     newGame: (opts) => { newGame(opts); },
     timeScale: (v) => { if (v !== undefined) timeScale = v; return timeScale; },
     close: () => closeConsole(),
+    hud,
   });
 
   function openConsole() {

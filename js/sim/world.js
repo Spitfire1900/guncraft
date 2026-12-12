@@ -12,10 +12,10 @@
   const SPOTS = [
     ['sword', 23, 4], ['bow', 41, 4], ['bow', 14, 9], ['sword', 50, 9],
     ['sword', 12, 24], ['bow', 52, 20], ['bow', 27, 24], ['sword', 38, 26],
-    ['hammer', 6, 30], ['rifle', 58, 31], ['blunderbuss', 21, 35], ['hammer', 43, 37],
-    ['rifle', 50, 26, G + 6], ['blunderbuss', 32, 28],
-    ['blunderbuss', 8, 16], ['hammer', 56, 15], ['rifle', 32, 21],
-    ['drill', 13, 47], ['rocket', 56, 51], ['rail', 32, 45], ['rocket', 5, 51], ['drill', 59, 52],
+    ['hammer', 6, 30], ['rifle', 58, 31], ['drill', 21, 35], ['hammer', 43, 37],
+    ['rifle', 50, 26, G + 6], ['drill', 32, 28],
+    ['drill', 8, 16], ['hammer', 56, 15], ['rifle', 32, 21],
+    ['blunderbuss', 13, 47], ['rocket', 56, 51], ['rail', 32, 45], ['rocket', 5, 51], ['blunderbuss', 59, 52],
   ];
   const nearSpot = (x, z, r) => SPOTS.some(([, sx, sz, fy]) => fy === undefined && Math.abs(sx - x) <= r && Math.abs(sz - z) <= r);
 

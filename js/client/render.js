@@ -760,7 +760,7 @@
         const d = camPos.distanceTo(av.root.position);
         const friend = a.team === viewTeam;
         av.tag.material.depthTest = !friend;
-        av.tag.visible = friend ? d < 80 : d < 35;
+        av.tag.visible = friend ? d < 80 : d < 35 && !a.crouching; // crouching hides an enemy's tag
         const hp = Math.ceil(a.hp / 4) * 4;
         if (av.tagHp !== hp) { av.tagHp = hp; av.tag.userData.redraw(hp); }
       }
@@ -984,8 +984,8 @@
         this.scene.add(m);
         this.effects.push({ m, life, max: life, alpha, wave: [1.0, reach] });
       };
-      const at = new THREE.Vector3(eye.x, eye.y - 0.45, eye.z);
-      // The air wave: a curved band at hammer height, tilted with the aim.
+      const at = new THREE.Vector3(eye.x, eye.y, eye.z);
+      // The air wave: a curved band centred on the crosshair, where the blow lands, tilted with the aim.
       for (const [h, color, alpha] of [[0.7, 0xfffaf0, 0.75], [1.5, 0xffd8a0, 0.35]]) {
         const geo = new THREE.CylinderGeometry(1, 1, h, 24, 6, true, Math.PI - half, half * 2);
         add(soften(geo, 1, (x, y) => (2 * y) / h), color, alpha, at, actor.pitch);
@@ -1066,7 +1066,13 @@
         // Ease the eye down and up as you crouch and stand.
         const eyeH = viewer.eye().y - viewer.pos.y;
         this.eyeH = this.eyeH === undefined ? eyeH : this.eyeH + (eyeH - this.eyeH) * 0.25;
-        this.camera.position.set(viewer.pos.x, viewer.pos.y + this.eyeH, viewer.pos.z);
+        // Stepping up a block lifts you instantly; the camera glides up after it.
+        if (this.stepSeen !== undefined && viewer === this.stepViewer && (viewer.stepped || 0) > this.stepSeen) this.stepLift = (this.stepLift || 0) - ((viewer.stepped || 0) - this.stepSeen);
+        this.stepViewer = viewer;
+        this.stepSeen = viewer.stepped || 0;
+        this.stepLift = (this.stepLift || 0) * 0.78;
+        if (Math.abs(this.stepLift) < 0.01) this.stepLift = 0;
+        this.camera.position.set(viewer.pos.x, viewer.pos.y + this.eyeH + this.stepLift, viewer.pos.z);
         this.camera.rotation.set(viewer.pitch, viewer.yaw, 0);
       } else {
         // Hover above the body so you can see where your gear fell.

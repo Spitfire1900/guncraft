@@ -17,6 +17,8 @@
   class HUD {
     constructor() {
       this.map = $('minimap');
+      this.showMap = false; // no minimap unless the console's "minimap" cheat turns it on
+      this.map.style.display = 'none';
       this.map.width = W * SCALE;
       this.map.height = L * SCALE;
       this.terrain = document.createElement('canvas');
@@ -210,7 +212,8 @@
       this.set('hpnum', String(Math.ceil(viewer.hp)));
       $('hpfill').style.width = `${Math.max(0, viewer.hp)}%`;
       this.inventory(viewer);
-      this.drawMap(viewer);
+      this.map.style.display = this.showMap ? '' : 'none';
+      if (this.showMap) this.drawMap(viewer);
       if (viewer.alive) this.markers(viewer, camera);
       else this.set('markers', '');
 

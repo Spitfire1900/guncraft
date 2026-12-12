@@ -377,10 +377,10 @@
     }
 
     /** Nearest enemy actor hit by a ray. */
-    rayActors(origin, dir, maxDist, shooter) {
+    rayActors(origin, dir, maxDist, shooter, skip) {
       let best = null;
       for (const a of this.actors) {
-        if (a === shooter || !a.alive || a.team === shooter.team) continue;
+        if (a === shooter || !a.alive || a.team === shooter.team || (skip && skip.has(a))) continue;
         const t = rayBox(origin, dir,
           { x: a.pos.x - HALF - 0.08, y: a.pos.y, z: a.pos.z - HALF - 0.08 },
           { x: a.pos.x + HALF + 0.08, y: a.pos.y + a.tall() + 0.05, z: a.pos.z + HALF + 0.08 }, maxDist);
@@ -415,6 +415,7 @@
         const speed = Math.hypot(p.vel.x, p.vel.y, p.vel.z);
         const d = { x: p.vel.x / speed, y: p.vel.y / speed, z: p.vel.z / speed };
         const step = speed * dt;
+        if (w.pierce) { if (this.pierce(p, w, d, step)) this.projectiles.splice(i, 1); continue; }
         const wall = this.world.raycast(p.pos.x, p.pos.y, p.pos.z, d.x, d.y, d.z, step);
         const hit = this.rayActors(p.pos, d, wall ? wall.dist : step, p.owner);
         const t = hit ? hit.dist : wall ? wall.dist : step;
@@ -438,6 +439,40 @@
           this.projectiles.splice(i, 1);
         }
       }
+    }
+
+    /**
+     * Thunder rail: the bolt runs through every enemy in its path and bores through up to `pierce` blocks,
+     * breaking each and losing an equal share of its power; the last block it breaks stops it.
+     * A headshot always kills. Returns true once the bolt is spent.
+     */
+    pierce(p, w, d, step) {
+      p.hits = p.hits || new Set();
+      p.bored = p.bored || 0;
+      const start = { ...p.pos };
+      let left = step, spent = p.life <= 0;
+      while (left > 1e-6 && !spent) {
+        const wall = this.world.raycast(p.pos.x, p.pos.y, p.pos.z, d.x, d.y, d.z, left);
+        const hit = this.rayActors(p.pos, d, wall ? wall.dist : left, p.owner, p.hits);
+        const t = hit ? hit.dist : wall ? wall.dist : left;
+        p.pos.x += d.x * t; p.pos.y += d.y * t; p.pos.z += d.z * t;
+        left -= t;
+        if (hit) {
+          p.hits.add(hit.actor);
+          const head = p.pos.y > hit.actor.headY();
+          const power = 1 - p.bored / w.pierce;
+          this.damage(hit.actor, head ? 1e6 : w.dmg * power, p.owner, p.type);
+        } else if (wall) {
+          this.emit('impact', { pos: { ...p.pos }, block: wall.id, weapon: p.type, by: p.owner.id });
+          if (!this.world.breakable(wall.x, wall.y, wall.z) || (this.brick && this.brick.shotProof(wall.x, wall.y, wall.z))) spent = true;
+          else {
+            this.breakBlock(p.owner, wall.x, wall.y, wall.z);
+            if (++p.bored >= w.pierce) spent = true;
+          }
+        }
+      }
+      this.emit('trail', { from: start, to: { ...p.pos } });
+      return spent;
     }
 
     explode(at, splash, blast, dmg, owner, cause) {
@@ -682,17 +717,29 @@
         const y = Math.floor(p.y - 0.05), r = HALF - 0.02;
         return [[-r, -r], [r, -r], [-r, r], [r, r]].some(([dx, dz]) => this.world.solid(Math.floor(x + dx), y, Math.floor(z + dz)));
       };
+      // Walking into a one-block ledge steps straight up onto it, as long as there is headroom.
+      const grounded = a.onGround;
+      const stepUp = (x, z) => {
+        if (!grounded || a.vel.y > 0.5) return false;
+        const top = Math.floor(p.y) + 1;
+        if (top - p.y > 1.01 || this.collides(p.x, top, p.z) || this.collides(x, top, z)) return false;
+        p.y = top;
+        a.stepped = (a.stepped || 0) + 1; // the camera eases over the lift
+        return true;
+      };
       a.onGround = false;
       for (let i = 0; i < steps; i++) {
         let nx = p.x + a.vel.x * h;
         if (edgeGuard && !footing(nx, p.z)) { nx = p.x; a.vel.x = 0; }
         if (edgeGuard) { const nz = p.z + a.vel.z * h; if (!footing(nx, nz)) a.vel.z = 0; }
-        if (this.collides(nx, p.y, p.z)) {
+        if (this.collides(nx, p.y, p.z) && stepUp(nx, p.z)) p.x = nx;
+        else if (this.collides(nx, p.y, p.z)) {
           p.x = a.vel.x > 0 ? Math.floor(nx + HALF) - HALF - 1e-4 : Math.floor(nx - HALF) + 1 + HALF + 1e-4;
           a.vel.x = 0;
         } else p.x = nx;
         const nz = p.z + a.vel.z * h;
-        if (this.collides(p.x, p.y, nz)) {
+        if (this.collides(p.x, p.y, nz) && stepUp(p.x, nz)) p.z = nz;
+        else if (this.collides(p.x, p.y, nz)) {
           p.z = a.vel.z > 0 ? Math.floor(nz + HALF) - HALF - 1e-4 : Math.floor(nz - HALF) + 1 + HALF + 1e-4;
           a.vel.z = 0;
         } else p.z = nz;

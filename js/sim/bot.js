@@ -78,8 +78,10 @@
     canSee(e, ignoreFov) {
       const a = this.a, eye = a.eye(), c = e.center();
       const d = dist3(eye, c);
-      if (d > this.cfg.vision) return false;
-      if (!ignoreFov && d > 6) {
+      // A crouching enemy is hard to pick out: spotted at about half range, and kept in sight a little closer.
+      const range = this.cfg.vision * (e.crouching ? (ignoreFov ? 0.8 : 0.55) : 1);
+      if (d > range) return false;
+      if (!ignoreFov && d > (e.crouching ? 3 : 6)) {
         const yaw = Math.atan2(-(c.x - eye.x), -(c.z - eye.z));
         if (Math.abs(angleDiff(yaw, a.yaw)) > this.cfg.fov / 2) return false;
       }

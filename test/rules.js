@@ -37,12 +37,13 @@ const tests = {
     assert.deepStrictEqual([0, 1].map((t) => g.actors.filter((a) => a.team === t).length), [5, 5]);
     for (const a of g.actors) assert.deepStrictEqual(a.weapons(), ['pickaxe']);
   },
-  'every weapon past the pickaxe needs 2-4 parts, with melee and projectile options'() {
+  'every weapon past the pickaxe needs 2-4 parts; tiers 2 and 3 have melee and projectile options'() {
     const rest = GC.WEAPON_ORDER.slice(1).map((id) => WEAPONS[id]);
     assert(rest.every((w) => w.parts.length >= 2 && w.parts.length <= 4));
     for (const n of [2, 3, 4]) {
       const tier = rest.filter((w) => w.parts.length === n);
-      assert(tier.some((w) => w.kind === 'melee') && tier.some((w) => w.kind === 'ranged'), 'tier ' + n);
+      assert(tier.some((w) => w.kind === 'ranged'), 'tier ' + n);
+      if (n < 4) assert(tier.some((w) => w.kind === 'melee'), 'tier ' + n); // the top tier is all guns
     }
   },
   'death drops a pair from each of the top two tiers and respawns with a pickaxe'() {
@@ -82,12 +83,12 @@ const tests = {
   },
   'drops: with only 4-part parts, up to four of them drop'() {
     const g = fresh(), p = g.player;
-    give(p, 'drill');
+    give(p, 'blunderbuss');
     p.parts.add('rail:0');
     g.dropInventory(p);
     const w = g.pickups.map((it) => it.weapon);
     assert.strictEqual(w.length, 4);
-    assert(w.filter((x) => x === 'drill').length >= 3);
+    assert(w.filter((x) => x === 'blunderbuss').length >= 3);
   },
   'blocks drop only when there are fewer than 4 parts'() {
     const g = fresh(), p = g.player;
@@ -102,11 +103,11 @@ const tests = {
     g.brains.length = 0;
     const per = {};
     for (const s of g.spawners) per[s.weapon] = (per[s.weapon] || 0) + 1;
-    assert.deepStrictEqual(per, { sword: 8, bow: 8, hammer: 6, rifle: 6, blunderbuss: 6, drill: 4, rocket: 4, rail: 4 });
+    assert.deepStrictEqual(per, { sword: 8, bow: 8, hammer: 6, rifle: 6, drill: 6, blunderbuss: 4, rocket: 4, rail: 4 });
     const shown = () => g.spawners.map((s) => s.pickup && s.pickup.weapon + ':' + s.pickup.index);
     assert(g.spawners.every((s) => s.pickup && s.pickup.weapon === s.weapon));
     // Mirrored spawners show both teams the same part; a weapon's spawners show different parts.
-    for (const w of ['hammer', 'rifle', 'blunderbuss', 'rail']) {
+    for (const w of ['hammer', 'rifle', 'drill', 'blunderbuss', 'rail']) {
       const units = new Map();
       for (const s of g.spawners.filter((s) => s.weapon === w)) {
         if (units.has(s.unit)) assert.strictEqual(units.get(s.unit), s.index);
@@ -332,6 +333,58 @@ const tests = {
         assert.strictEqual(g.world.surface(x, z), G - 1, `trench at ${x},${z}`);
       }
     assert(cols > 40, 'found the trench');
+  },
+  'walking into a one-block ledge steps up onto it; two blocks still need a jump'() {
+    for (const [height, climbs] of [[1, true], [2, false]]) {
+      const { g, p, y } = range('sword');
+      for (let dy = 0; dy < height; dy++) for (let x = 7; x <= 13; x++) g.world.set(x, y + dy, 33, B.STONE);
+      p.input.forward = 1;
+      run(g, 1.5);
+      p.input.forward = 0;
+      assert.strictEqual(p.pos.z > 33.5, climbs, `ledge ${height}: z ${p.pos.z.toFixed(2)}`);
+      if (climbs) assert(Math.abs(p.pos.y - (y + 1)) < 0.01 || p.pos.y === y, 'stands on top, then walks off');
+    }
+  },
+  'thunder rail: through every enemy in line, headshots always kill'() {
+    const { g, p, y } = range('rail');
+    const foes = g.actors.filter((a) => a.team !== p.team).slice(0, 3);
+    foes.forEach((f, i) => { Object.assign(f.pos, { x: 10.5, y, z: 33.5 + i * 2 }); f.protectT = 0; });
+    p.pitch = Math.atan2(GC.ACTOR.EYE - GC.ACTOR.EYE, 1); // level: the bolt runs at eye height, through the heads
+    p.input.attack = true;
+    run(g, 0.05);
+    p.input.attack = false;
+    run(g, 0.5);
+    assert(foes.every((f) => !f.alive), foes.map((f) => f.hp).join());
+  },
+  'thunder rail: bores through three blocks, weakening with each, and stops at the third'() {
+    const { g, p, y } = range('rail');
+    for (const z of [33, 35, 37, 39]) g.world.set(10, y, z, B.STONE);
+    const foe = g.actors.find((a) => a.team !== p.team);
+    Object.assign(foe.pos, { x: 10.5, y, z: 36.5 }); // in the gap behind two blocks
+    foe.protectT = 0;
+    p.pitch = -0.32; // low: chest and legs, not the head
+    p.pos.z = 30.5;
+    const shoot = () => { p.cooldown = 0; p.input.attack = true; run(g, 0.05); p.input.attack = false; run(g, 0.5); };
+    // aim along the lane at body height
+    p.pitch = Math.atan2((y + 0.5) - (p.eye().y - 0.08), 6);
+    shoot();
+    const broken = [33, 35, 37, 39].filter((z) => g.world.get(10, y, z) === B.AIR);
+    assert.deepStrictEqual(broken, [33, 35, 37], 'three blocks bored, the fourth stops nothing');
+    assert(foe.alive && foe.hp < 100 && foe.hp > 100 - WEAPONS.rail.dmg, `weakened hit: hp ${foe.hp.toFixed(1)}`);
+  },
+  'crouching enemies are spotted at about half range'() {
+    const g = new GC.Game({ seed: 5 }), bot = g.brains[0], me = bot.a;
+    const foe = g.actors.find((a) => a.team !== me.team);
+    const far = bot.cfg.vision * 0.75;
+    Object.assign(me.pos, { x: 32, y: 40, z: 20 }); me.yaw = Math.PI; me.pitch = 0;
+    Object.assign(foe.pos, { x: 32, y: 40, z: 20 + far });
+    for (let x = 28; x <= 36; x++) for (let z = 18; z <= 22 + far; z++) for (let yy = 40; yy < 44; yy++) g.world.set(x, yy, z, B.AIR);
+    foe.crouching = false;
+    assert(bot.canSee(foe, false), 'standing: seen');
+    foe.crouching = true;
+    assert(!bot.canSee(foe, false), 'crouching: missed');
+    foe.pos.z = 20 + bot.cfg.vision * 0.4;
+    assert(bot.canSee(foe, false), 'crouching up close: seen');
   },
   'castle: team doors, walls that crack before they break'() {
     const g = fresh('castle'), p = g.player, y = GC.GROUND + 1;

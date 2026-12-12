@@ -6,7 +6,7 @@
   const fmt = (n) => (Math.round(n * 100) / 100).toString();
 
   class DevConsole {
-    /** ctx: { game(), newGame(opts), timeScale(value?), close() } */
+    /** ctx: { game(), newGame(opts), timeScale(value?), close(), hud } */
     constructor(ctx) {
       this.ctx = ctx;
       this.history = [];
@@ -333,6 +333,12 @@
       }, () => Object.keys(GC.MODES));
 
       // Debug info.
+      def('minimap', 'minimap', 'Toggle the minimap (off by default).', () => {
+        const hud = this.ctx.hud;
+        if (!hud) throw new Error('No HUD.');
+        hud.showMap = !hud.showMap;
+        return `Minimap ${hud.showMap ? 'ON' : 'OFF'}`;
+      });
       def('stats', 'stats', 'Toggle the debug overlay (fps, position, timers, counts).', () => {
         this.statsOn = !this.statsOn;
         return `Stats overlay ${this.statsOn ? 'ON' : 'OFF'}`;
