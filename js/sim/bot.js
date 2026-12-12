@@ -85,6 +85,8 @@
         const yaw = Math.atan2(-(c.x - eye.x), -(c.z - eye.z));
         if (Math.abs(angleDiff(yaw, a.yaw)) > this.cfg.fov / 2) return false;
       }
+      // A target behind (or inside) a bank of powder smoke can't be made out.
+      if (this.game.smokeBlocks(eye, c) && this.game.smokeBlocks(eye, e.eye())) return false;
       return this.game.world.lineOfSight(eye, c) || this.game.world.lineOfSight(eye, e.eye());
     }
 

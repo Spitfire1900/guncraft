@@ -411,6 +411,20 @@ const tests = {
     foe.pos.z = 20 + bot.cfg.vision * 0.4;
     assert(bot.canSee(foe, false), 'crouching up close: seen');
   },
+  'powder smoke from a shot hides players from bots until it drifts off'() {
+    const g = new GC.Game({ seed: 5 }), bot = g.brains[0], me = bot.a;
+    const foe = g.actors.find((a) => a.team !== me.team);
+    for (let x = 20; x <= 44; x++) for (let z = 14; z <= 40; z++) for (let yy = 40; yy < 45; yy++) g.world.set(x, yy, z, B.AIR);
+    Object.assign(me.pos, { x: 32, y: 40, z: 18 }); me.yaw = Math.PI; me.pitch = 0;
+    Object.assign(foe.pos, { x: 32, y: 40, z: 32 }); foe.yaw = 0; foe.pitch = 0;
+    assert(bot.canSee(foe, false), 'clear air');
+    give(foe, 'blunderbuss'); foe.weapon = 'blunderbuss';
+    g.fire(foe, WEAPONS.blunderbuss, 'blunderbuss');
+    assert(!bot.canSee(foe, false), 'hidden by the shooter\'s own smoke');
+    g.elapsed += GC.SMOKE.blunderbuss[1] + 0.1;
+    g.update(1 / 60);
+    assert(bot.canSee(foe, false), 'seen again once it clears');
+  },
   'castle: team doors, walls that crack before they break'() {
     const g = fresh('castle'), p = g.player, y = GC.GROUND + 1;
     assert.strictEqual(g.world.get(22, y, 18), B.BLUEDOOR);

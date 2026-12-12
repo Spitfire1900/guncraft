@@ -96,6 +96,7 @@
       this.actors = [];
       this.brains = [];
       this.projectiles = [];
+      this.smokes = []; // powder smoke banks: nobody sees through them
       this.pickups = [];
       this.nextId = 1;
       this.time = this.opts.duration;
@@ -404,6 +405,12 @@
         });
       }
       this.emit('shoot', { actor: a, weapon: id });
+      const sm = GC.SMOKE[id];
+      if (sm) {
+        // The cloud rolls out from the muzzle, obscuring the shooter's own view as much as anyone's.
+        this.addSmoke({ x: eye.x + f.x * sm[0] * 0.8, y: eye.y + f.y * sm[0] * 0.8, z: eye.z + f.z * sm[0] * 0.8 }, sm[0], sm[1]);
+        if (id === 'rocket') this.addSmoke({ x: eye.x - f.x * 2, y: eye.y - f.y * 2, z: eye.z - f.z * 2 }, sm[0] * 0.9, sm[1]); // back-blast
+      }
     }
 
     updateProjectiles(dt) {
@@ -421,7 +428,7 @@
         const t = hit ? hit.dist : wall ? wall.dist : step;
         const start = { ...p.pos };
         p.pos.x += d.x * t; p.pos.y += d.y * t; p.pos.z += d.z * t;
-        if (p.type === 'rail') this.emit('trail', { from: start, to: { ...p.pos } });
+        if (p.type === 'rail') this.emit('trail', { from: start, to: { ...p.pos }, id: p.id });
         if (hit || wall || p.life <= 0) {
           if (w.splash) {
             const at = { x: p.pos.x - d.x * 0.2, y: p.pos.y - d.y * 0.2, z: p.pos.z - d.z * 0.2 };
@@ -471,12 +478,37 @@
           }
         }
       }
-      this.emit('trail', { from: start, to: { ...p.pos } });
+      this.emit('trail', { from: start, to: { ...p.pos }, id: p.id });
       return spent;
+    }
+
+    addSmoke(at, radius, life) {
+      this.smokes.push({ at: { ...at }, radius, life, born: this.elapsed });
+      if (this.smokes.length > 60) this.smokes.shift();
+    }
+
+    /** Where a smoke bank is now: it drifts on the wind, rises a little and swells as it spreads. */
+    smokeNow(s) {
+      const age = this.elapsed - s.born;
+      return { x: s.at.x + GC.WIND.x * age, y: s.at.y + 0.15 * age, z: s.at.z + GC.WIND.z * age,
+        r: s.radius * (0.7 + 0.3 * Math.min(1, age / 1.5)) };
+    }
+
+    /** True if the dense core of a smoke bank (its inner three quarters) lies on the line between two points. */
+    smokeBlocks(a, b) {
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, len2 = dx * dx + dy * dy + dz * dz || 1e-9;
+      for (const s of this.smokes) {
+        if (this.elapsed - s.born > s.life) continue;
+        const c = this.smokeNow(s);
+        const t = clamp(((c.x - a.x) * dx + (c.y - a.y) * dy + (c.z - a.z) * dz) / len2, 0, 1);
+        if (Math.hypot(a.x + dx * t - c.x, a.y + dy * t - c.y, a.z + dz * t - c.z) < c.r * 0.75) return true;
+      }
+      return false;
     }
 
     explode(at, splash, blast, dmg, owner, cause) {
       this.emit('explosion', { pos: at, radius: splash });
+      this.addSmoke({ x: at.x, y: at.y + 1, z: at.z }, GC.SMOKE.explosion[0], GC.SMOKE.explosion[1]);
       for (const a of this.actors) {
         if (!a.alive) continue;
         const c = a.center();
@@ -907,6 +939,7 @@
       if (this.over) return;
       this.elapsed += dt;
       this.time -= dt;
+      if (this.smokes.length) this.smokes = this.smokes.filter((s) => this.elapsed - s.born <= s.life);
       if (this.brick) this.brick.update();
       for (const brain of this.brains) {
         const shut = this.brick && this.brick.openDoors(brain.a.team);

@@ -62,6 +62,11 @@
     rail: { name: 'Thunder Rail', kind: 'ranged', parts: ['Coil', 'Capacitor', 'Rails', 'Core'], dmg: 90, cooldown: 1.4, ammo: 12,
       speed: 170, gravity: 0, count: 1, spread: 0.0008, life: 1, head: 1.7, pierce: 3, color: 0xc77dff },
   };
+  // A light breeze that carries gun smoke off across the field (blocks per second).
+  GC.WIND = { x: 0.45, z: 0.2 };
+  // Black-powder smoke banks: [radius, seconds it stays thick enough to hide behind].
+  GC.SMOKE = { blunderbuss: [2.8, 7], rifle: [2.0, 6], rocket: [2.4, 7], explosion: [3.4, 8] };
+
   GC.WEAPON_ORDER = ['pickaxe', 'sword', 'bow', 'hammer', 'rifle', 'drill', 'blunderbuss', 'rocket', 'rail'];
 
   // Bot skill levels.

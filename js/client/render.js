@@ -202,6 +202,9 @@
       this.projectileMeshes = new Map();
       this.particles = [];
       this.effects = [];
+      this.smoke = [];
+      this.trails = new Map();
+      this.rocketSmoke = new Map();
 
       this.cubeGroup = new THREE.Group();
       this.cubeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.85),
@@ -799,11 +802,10 @@
             label.userData.redraw();
             label.position.y = 1.15;
             group.add(label);
-            if (n > 2) {
-              beam = this.beam(w.color, n === 4 ? 0.06 : 0.035, n === 4 ? 70 : 8, 0.42);
-              for (const c of beam.children) c.material.userData.base = c.material.opacity;
-              group.add(beam);
-            }
+            // Every part has a beacon; the more parts its weapon needs, the bigger and taller it is.
+            beam = this.beam(w.color, { 2: 0.03, 3: 0.035, 4: 0.06 }[n], { 2: 6, 3: 8, 4: 70 }[n], 0.42);
+            for (const c of beam.children) c.material.userData.base = c.material.opacity;
+            group.add(beam);
           } else {
             M.box(spin, 0.3, 0.3, 0.3, 0x86603f, -0.06, 0, 0);
             M.box(spin, 0.2, 0.2, 0.2, 0x808084, 0.16, 0.08, 0.05);
@@ -845,13 +847,25 @@
           // Smoke puffs left behind, plus a flicker of flame at the nozzle.
           const back = new THREE.Vector3(p.vel.x, p.vel.y, p.vel.z).normalize().multiplyScalar(-0.5);
           const at = { x: p.pos.x + back.x, y: p.pos.y + back.y, z: p.pos.z + back.z };
-          this.puff(at, 0xbdb8b0, 0.3, 1.1, 1.8, 0.45, false, { x: 0, y: 0.6, z: 0 });
+          // A thick trail of exhaust smoke that hangs in the air long after the rocket has gone.
+          const last = this.rocketSmoke.get(p.id) || at;
+          const gap = Math.hypot(at.x - last.x, at.y - last.y, at.z - last.z);
+          if (gap >= 0.5 || !this.rocketSmoke.has(p.id)) {
+            const n = Math.max(1, Math.min(6, Math.round(gap / 0.5)));
+            for (let k = 0; k < n; k++) {
+              const f = n === 1 ? 0 : k / n;
+              const q = { x: at.x + (last.x - at.x) * f, y: at.y + (last.y - at.y) * f, z: at.z + (last.z - at.z) * f };
+              this.smokePuff(q, { x: (Math.random() - 0.5) * 0.6, y: 0.2, z: (Math.random() - 0.5) * 0.6 }, 0.35,
+                1.4 + Math.random() * 0.9, 6 + Math.random() * 3, 0.5, Math.random() < 0.3 ? 0xbcb8b0 : 0xd6d2ca);
+            }
+            this.rocketSmoke.set(p.id, at);
+          }
           this.puff(at, 0xff9a3a, 0.4, 0.12, 0.6, 0.9, true);
           m.children[m.children.length - 2].scale.z = 0.8 + Math.random() * 0.5;
         } else if (p.type === 'rail' && Math.random() < 0.5) this.puff(p.pos, 0xc77dff, 0.25, 0.25, 0.5, 0.6, true);
       }
       for (const [id, m] of this.projectileMeshes) {
-        if (!live.has(id)) { this.scene.remove(m); this.projectileMeshes.delete(id); }
+        if (!live.has(id)) { this.scene.remove(m); this.projectileMeshes.delete(id); this.rocketSmoke.delete(id); }
       }
     }
 
@@ -929,12 +943,109 @@
     muzzle(actor, weapon, isViewer) {
       const color = { blunderbuss: 0xffb050, rocket: 0xff8a30, rail: 0xd090ff, rifle: 0x60e0d8 }[weapon];
       if (!color) return;
+      this.shotSmoke(actor, weapon, isViewer);
       if (isViewer) { this.flashT = 0.07; this.flashColor = color; return; }
       const e = actor.eye(), d = GC.lookDir(actor.yaw, actor.pitch);
       const at = { x: e.x + d.x * 0.9 - Math.cos(actor.yaw) * 0.3, y: e.y - 0.3 + d.y * 0.9, z: e.z + d.z * 0.9 + Math.sin(actor.yaw) * 0.3 };
       this.puff(at, color, 0.5, 0.08, 0.6, 1, true);
-      if (weapon === 'blunderbuss' || weapon === 'rocket') this.puff(at, 0xdad6ce, 0.4, 0.8, 1.6, 0.45, false, { x: d.x, y: 0.5, z: d.z });
     }
+
+    // ---------------------------------------------------------------- powder smoke
+
+    /** Billowy smoke sprites: a few lumpy cloud shapes, so a bank of puffs never looks like repeated discs. */
+    smokeTextures() {
+      if (this.smokeTex) return this.smokeTex;
+      const rand = GC.rng(77);
+      this.smokeTex = [0, 1, 2, 3].map(() => {
+        const c = document.createElement('canvas');
+        c.width = c.height = 128;
+        const ctx = c.getContext('2d');
+        for (let i = 0; i < 14; i++) {
+          const a = rand() * Math.PI * 2, r = rand() * 30, s = 18 + rand() * 26;
+          const x = 64 + Math.cos(a) * r, y = 64 + Math.sin(a) * r;
+          const g = ctx.createRadialGradient(x, y, 0, x, y, s);
+          const v = 0.55 + rand() * 0.45, shade = Math.round(205 + rand() * 50);
+          g.addColorStop(0, `rgba(${shade},${shade},${shade},${v * 0.8})`);
+          g.addColorStop(0.6, `rgba(${shade},${shade},${shade},${v * 0.45})`);
+          g.addColorStop(1, `rgba(${shade},${shade},${shade},0)`);
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, 128, 128);
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.userData.shared = true;
+        return t;
+      });
+      return this.smokeTex;
+    }
+
+    /**
+     * One puff of powder smoke. It leaves with `vel`, is dragged to a stop within a second or so,
+     * then swells, rises and drifts on the breeze for `life` seconds, fading only towards the end.
+     */
+    smokePuff(pos, vel, size, grow, life, alpha, color = 0xdedad3) {
+      if (this.smoke.length > 800) { const old = this.smoke.shift(); this.scene.remove(old.m); old.m.material.dispose(); }
+      const tex = this.smokeTextures();
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex[Math.floor(Math.random() * tex.length)], color,
+        transparent: true, opacity: 0, depthWrite: false, fog: true }));
+      m.position.set(pos.x, pos.y, pos.z);
+      m.scale.setScalar(size);
+      m.material.rotation = Math.random() * 6.28;
+      m.renderOrder = 2;
+      this.scene.add(m);
+      this.smoke.push({ m, v: new THREE.Vector3(vel.x, vel.y, vel.z), size, grow, life, max: life, alpha,
+        spin: (Math.random() - 0.5) * 0.25, rise: 0.25 + Math.random() * 0.35 });
+    }
+
+    /** Black-powder style: a gun or launcher belches a big, lingering cloud that obscures the view through it. */
+    shotSmoke(actor, weapon, isViewer) {
+      const spec = {
+        blunderbuss: { n: 34, speed: [3, 11], cone: 0.35, size: 0.9, grow: [3.6, 5.2], life: [8, 11], alpha: 0.78 },
+        rifle: { n: 22, speed: [3, 9], cone: 0.18, size: 0.8, grow: [2.8, 4.0], life: [7, 10], alpha: 0.74 },
+        rocket: { n: 18, speed: [2, 6], cone: 0.3, size: 0.9, grow: [3.0, 4.4], life: [8, 11], alpha: 0.74 },
+      }[weapon];
+      if (!spec) return;
+      const e = actor.eye(), d = GC.lookDir(actor.yaw, actor.pitch);
+      const right = { x: Math.cos(actor.yaw), z: -Math.sin(actor.yaw) };
+      // Your own smoke obscures your view as much as anyone's: it rolls out of the muzzle right in front of you.
+      const out = 0.95;
+      const at = { x: e.x + d.x * out + right.x * 0.25, y: e.y - 0.2 + d.y * out, z: e.z + d.z * out + right.z * 0.25 };
+      const r = (lo, hi) => lo + Math.random() * (hi - lo);
+      for (let i = 0; i < spec.n; i++) {
+        const sp = r(...spec.speed) * (i < spec.n * 0.3 ? 0.25 : 1); // some of it hangs right at the muzzle
+        const jx = (Math.random() - 0.5) * 2 * spec.cone, jy = (Math.random() - 0.5) * 2 * spec.cone, jz = (Math.random() - 0.5) * 2 * spec.cone;
+        const shade = Math.random() < 0.3 ? 0xc4c0b8 : 0xe2ded6;
+        this.smokePuff(at, { x: (d.x + jx) * sp, y: (d.y + jy) * sp + 0.3, z: (d.z + jz) * sp }, spec.size,
+          r(...spec.grow), r(...spec.life), spec.alpha * r(0.75, 1), shade);
+      }
+      if (weapon === 'rocket') {
+        // Back-blast: a second cloud kicked out behind the tube.
+        const back = { x: e.x - d.x * 0.9 + right.x * 0.25, y: e.y - 0.15 - d.y * 0.9, z: e.z - d.z * 0.9 + right.z * 0.25 };
+        for (let i = 0; i < 20; i++) {
+          const sp = r(2, 8);
+          this.smokePuff(back, { x: (-d.x + (Math.random() - 0.5) * 0.7) * sp, y: (-d.y + (Math.random() - 0.5) * 0.5) * sp + 0.4, z: (-d.z + (Math.random() - 0.5) * 0.7) * sp },
+            0.9, r(3.0, 4.4), r(8, 11), 0.74 * r(0.8, 1), Math.random() < 0.3 ? 0xbcb8b0 : 0xd8d4cc);
+        }
+      }
+    }
+
+    updateSmoke(dt) {
+      const wind = this.wind || (this.wind = new THREE.Vector3(GC.WIND.x, 0, GC.WIND.z));
+      for (let i = this.smoke.length - 1; i >= 0; i--) {
+        const s = this.smoke[i];
+        s.life -= dt;
+        if (s.life <= 0) { this.scene.remove(s.m); s.m.material.dispose(); this.smoke.splice(i, 1); continue; }
+        const t = 1 - s.life / s.max;
+        s.v.multiplyScalar(Math.exp(-dt * 2.6));              // the kick dies quickly...
+        s.v.y += s.rise * dt * 0.6;                              // ...then it lifts
+        s.m.position.addScaledVector(s.v, dt).addScaledVector(wind, dt);
+        s.m.scale.setScalar(s.size + s.grow * (1 - Math.pow(1 - t, 2.2)));
+        s.m.material.rotation += s.spin * dt;
+        // Thick almost at once, holding for most of its life (as long as the sim treats it as cover), then thinning out.
+        const fadeIn = Math.min(1, t * s.max / 0.08), fadeOut = 1 - Math.pow(Math.max(0, (t - 0.65) / 0.35), 1.3);
+        s.m.material.opacity = s.alpha * fadeIn * fadeOut;
+      }
+    }
+
 
     explosion(pos, radius) {
       // Flash, rolling fireballs, a ground shock ring, dark smoke and debris.
@@ -948,6 +1059,13 @@
         const o = { x: pos.x + (Math.random() - 0.5) * radius * 0.8, y: pos.y + Math.random() * radius * 0.3, z: pos.z + (Math.random() - 0.5) * radius * 0.8 };
         this.puff(o, i % 2 ? 0x3a3632 : 0x58524a, radius * 0.45, 1.4 + Math.random() * 0.8, radius * 1.3, 0.8, false,
           { x: (o.x - pos.x) * 0.8, y: 1.2 + Math.random(), z: (o.z - pos.z) * 0.8 });
+      }
+      // A grey-brown smoke column that keeps rolling upward and hangs over the crater.
+      for (let i = 0; i < 24; i++) {
+        const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 3;
+        this.smokePuff({ x: pos.x, y: pos.y + Math.random() * 0.8, z: pos.z },
+          { x: Math.cos(a) * sp, y: 1.5 + Math.random() * 3, z: Math.sin(a) * sp }, radius * 0.4, radius * (1.2 + Math.random() * 0.8),
+          9 + Math.random() * 4, 0.9, i % 3 ? 0x8a847c : 0x6a645c);
       }
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 32), GC.models.light(0xff9a40, 1).clone());
       ring.rotation.x = -Math.PI / 2;
@@ -1017,20 +1135,40 @@
       }
     }
 
-    trail(from, to) {
-      // Rail shot: a hot white core inside a violet beam that fades, with a spiral of sparks along it.
-      const a = new THREE.Vector3(from.x, from.y, from.z), b = new THREE.Vector3(to.x, to.y, to.z);
-      const len = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5);
-      for (const [r, color, alpha] of [[0.025, 0xffffff, 1], [0.09, 0xc77dff, 0.6], [0.22, 0x8a50ff, 0.25]]) {
-        const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8, 1, true), GC.models.light(color, 1).clone());
-        m.position.copy(mid);
-        m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-        this.scene.add(m);
-        this.effects.push({ m, life: 0.45, max: 0.45, grow: 0, alpha, thin: true });
+    /**
+     * Rail shot: a hot white core inside a violet beam, with sparks along it. One beam per bolt (extended as the bolt
+     * flies on) that hangs in the air for 5 seconds, slowly thinning and fading.
+     */
+    trail(from, to, id) {
+      const LINGER = 5;
+      for (const [k, t] of this.trails) if (t.parts[0].life <= 0) this.trails.delete(k);
+      let t = id !== undefined ? this.trails.get(id) : null;
+      if (!t) {
+        t = { from: new THREE.Vector3(from.x, from.y, from.z), parts: [] };
+        for (const [r, color, alpha] of [[0.025, 0xffffff, 1], [0.09, 0xc77dff, 0.6], [0.22, 0x8a50ff, 0.25]]) {
+          const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 8, 1, true), GC.models.light(color, 1).clone());
+          this.scene.add(m);
+          const e = { m, life: LINGER, max: LINGER, grow: 0, alpha, thin: true, linger: true, len: 1 };
+          this.effects.push(e);
+          t.parts.push(e);
+        }
+        if (id !== undefined) this.trails.set(id, t);
       }
-      const n = Math.min(40, Math.floor(len / 1.2));
+      const a = t.from, b = new THREE.Vector3(to.x, to.y, to.z);
+      const len = Math.max(0.01, a.distanceTo(b)), mid = a.clone().add(b).multiplyScalar(0.5);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      for (const e of t.parts) {
+        e.m.position.copy(mid);
+        e.m.quaternion.copy(q);
+        e.len = len;
+        e.life = e.max; // the 5 seconds count from the bolt's last stretch
+        e.m.scale.set(1, len, 1);
+      }
+      // Sparks only along the new stretch.
+      const s0 = new THREE.Vector3(from.x, from.y, from.z), seg = s0.distanceTo(b);
+      const n = Math.min(40, Math.floor(seg / 1.2));
       for (let i = 0; i < n; i++) {
-        const p = a.clone().lerp(b, i / n);
+        const p = s0.clone().lerp(b, i / n);
         this.puff(p, 0xc77dff, 0.18, 0.3 + i / n * 0.2, 0.5, 0.7, true);
       }
     }
@@ -1048,11 +1186,12 @@
         const e = this.effects[i];
         e.life -= dt;
         const k = Math.max(0, e.life / e.max);
-        e.m.material.opacity = (e.wave ? Math.sqrt(k) : k) * (e.alpha === undefined ? 0.8 : e.alpha);
+        const fade = e.wave ? Math.sqrt(k) : e.linger ? Math.min(1, k / 0.35) * (0.65 + 0.35 * k) : k;
+        e.m.material.opacity = fade * (e.alpha === undefined ? 0.8 : e.alpha);
         if (e.v) { e.m.position.addScaledVector(e.v, dt); e.v.multiplyScalar(Math.max(0, 1 - dt * 2)); }
         if (e.wave) { const r = e.wave[0] + (e.wave[1] - e.wave[0]) * (1 - k * k); e.m.scale.set(r, 1, r); }
         else if (e.sprite) e.m.scale.setScalar(e.base + (1 - k * k) * e.grow);
-        else if (e.thin) e.m.scale.set(k, 1, k);
+        else if (e.thin) { const w = e.linger ? 0.3 + 0.7 * k : k; e.m.scale.set(w, e.len || 1, w); }
         else if (e.grow) e.m.scale.setScalar(0.3 + (1 - k) * e.grow);
         if (e.life <= 0) {
           this.scene.remove(e.m);
@@ -1210,6 +1349,7 @@
       this.updatePickups(dt, viewer);
       this.updateProjectiles();
       this.updateEffects(dt);
+      this.updateSmoke(dt);
       this.updateCube();
       this.updateHand(dt, viewer);
       const cp = this.camera.position;

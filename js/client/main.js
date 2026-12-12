@@ -271,7 +271,7 @@
           renderer.impact(e.pos, e.weapon);
           audio.play('wall:' + e.weapon, { by: e.by, pos: e.pos });
           break;
-        case 'trail': renderer.trail(e.from, e.to); break;
+        case 'trail': renderer.trail(e.from, e.to, e.id); break;
         case 'explosion': renderer.explosion(e.pos, e.radius); audio.play('explosion', { by: `${e.pos.x},${e.pos.z}`, pos: e.pos }); break;
         case 'message': hud.message(e.text, e.team); break;
         case 'cube':
