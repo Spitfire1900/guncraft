@@ -469,7 +469,7 @@
       bx(g, 0.004, 0.06, 0.1, mat(0xeeeeee), 0.04, 0.02, -0.1);
       bx(g, 0.06, 0.004, 0.1, mat(0xeeeeee), 0.04, 0.02, -0.1);
     } else if (id === 'rifle') {
-      // Bolt-action rifle: walnut stock, long blued barrel, a scope and a glowing muzzle band.
+      // Bolt-action rifle: walnut stock, long blued barrel, iron sights and a glowing muzzle band.
       const blued = metal(0x2b3038, 70), accent = metal(c, 70);
       bx(g, 0.08, 0.1, 0.5, wood, 0, -0.02, -0.12);                  // fore-end
       bx(g, 0.09, 0.17, 0.22, wood, 0, -0.07, 0.24, 0.22, 0, 0);     // butt
@@ -483,10 +483,8 @@
       bx(g, 0.016, 0.016, 0.07, steel, 0.06, 0.06, 0.08);              // bolt handle
       part(g, ball(0.022), steel, 0.09, 0.05, 0.08);
       bx(g, 0.04, 0.12, 0.05, steelDark, 0, -0.08, -0.0, 0.4, 0, 0); // trigger guard
-      for (const z of [-0.06, 0.1]) bx(g, 0.02, 0.05, 0.02, blued, 0, 0.1, z); // scope mounts
-      part(g, cyl(0.035, 0.035, 0.3, 10), blued, 0, 0.14, 0.02);      // scope
-      part(g, cyl(0.045, 0.035, 0.06, 10), blued, 0, 0.14, -0.15);
-      part(g, cyl(0.036, 0.036, 0.061, 10), glow(c), 0, 0.14, -0.151); // lens glint
+      bx(g, 0.012, 0.03, 0.02, blued, 0, 0.085, 0.1);                 // rear sight
+      bx(g, 0.01, 0.035, 0.015, accent, 0, 0.085, -0.79);             // front sight post
       bx(g, 0.084, 0.012, 0.3, accent, 0, -0.03, -0.12);              // accent stripe
     } else if (id === 'blunderbuss') {
       bx(g, 0.09, 0.13, 0.32, wood, 0, -0.02, 0.02);
