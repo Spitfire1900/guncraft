@@ -156,10 +156,10 @@
       this.scene = new THREE.Scene();
       const haze = 0xb8d0f4;
       this.scene.fog = new THREE.Fog(haze, 28, 230);
-      this.scene.add(new THREE.HemisphereLight(0xbfd6f2, 0x9a8a6a, 1.55));
-      this.sunBase = new THREE.Vector3(-0.7, 0.68, -0.3).normalize();
+      this.scene.add(new THREE.HemisphereLight(0xbcd2f0, 0xa09070, 2.1));
+      this.sunBase = new THREE.Vector3(0.85, 0.42, -0.32).normalize(); // low golden-hour sun from the left, a little behind
       this.sunDir = this.sunBase.clone();
-      this.sun = new THREE.DirectionalLight(0xffd29a, 5.2);
+      this.sun = new THREE.DirectionalLight(0xffc488, 6.0);
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(2048, 2048);
       const sc = this.sun.shadow.camera;
@@ -272,7 +272,8 @@
             float s = max(dot(normalize(d), normalize(sun)), 0.0);
             col += vec3(1.0, 0.82, 0.55) * (pow(s, 6.0) * 0.35 + pow(s, 400.0) * 3.0);
             vec2 sh = normalize(sun.xz), dh = normalize(d.xz + 1e-5);
-            col += vec3(1.0, 0.86, 0.62) * pow(max(dot(dh, sh), 0.0), 3.0) * 0.32 * (1.0 - h) * (1.0 - h);
+            col += vec3(1.0, 0.84, 0.58) * pow(max(dot(dh, sh), 0.0), 1.5) * 0.45 * (1.0 - h);
+            col += vec3(1.0, 0.8, 0.52) * pow(s, 3.0) * 0.4;
             if (d.y < 0.0) col = haze;
             gl_FragColor = vec4(col, 1.0);
           }`,
@@ -654,7 +655,8 @@
           for (const [sx, top] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
             pos.push(cx + sx * hx + top * (a2 - 0.5) * 0.12, y + top * hgt, cz + sx * hz);
             uv.push((tile + 0.01 + (sx > 0 ? 0.98 : 0)) / M.TILES, 0.01 + top * 0.98);
-            col.push(tint, tint, tint);
+            const k = flower ? tint : tint * (top ? 1.08 : 0.42); // dark at the roots, sunlit at the tips
+            col.push(k, k, k);
             nor.push(0, 1, 0);
           }
           index.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -1066,9 +1068,18 @@
 
     render(dt, viewer, viewTeam) {
       this.watchFrameRate();
-      // Red faces the other way down the arena, so mirror the sun to keep it behind-left of every player.
+      // Red faces the other way down the arena, so mirror the sun to keep it low on the left of every player.
       const flip = viewTeam === 1 ? -1 : 1;
       this.sunDir.set(this.sunBase.x * flip, this.sunBase.y, this.sunBase.z * flip);
+      if (this.cloudFlip !== flip) {
+        // Clouds toward the sun glow gold; those away from it stay cool white.
+        this.cloudFlip = flip;
+        for (const c of this.clouds.children) {
+          const dx = c.position.x - W / 2, dz = c.position.z - L / 2, len = Math.hypot(dx, dz) || 1;
+          const k = Math.max(0, (dx * this.sunDir.x + dz * this.sunDir.z) / len / Math.hypot(this.sunDir.x, this.sunDir.z));
+          c.material.color.setRGB(1, 1 - 0.12 * k * k, 1 - 0.3 * k * k);
+        }
+      }
       this.rebuild(4);
       this.updateAvatars(dt, viewer, viewTeam);
       this.updatePickups(dt);
