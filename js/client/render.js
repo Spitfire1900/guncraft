@@ -42,10 +42,14 @@
       this.camera.rotation.order = 'YXZ';
       this.handScene = new THREE.Scene();
       this.handCamera = new THREE.PerspectiveCamera(60, 1, 0.02, 10);
-      this.handScene.add(new THREE.AmbientLight(0xffffff, 2.2));
-      const handSun = new THREE.DirectionalLight(0xffffff, 1.2);
-      handSun.position.set(1, 2, 1);
+      // Same light as the world: warm low sun from the upper left, sky fill from above, ground bounce below.
+      this.handScene.add(new THREE.HemisphereLight(0xcfe0ff, 0x7a6a4a, 1.5));
+      const handSun = new THREE.DirectionalLight(0xffe2b8, 2.6);
+      handSun.position.set(-1.2, 1.6, 0.9);
       this.handScene.add(handSun);
+      const handRim = new THREE.DirectionalLight(0xbcd4ff, 0.7);
+      handRim.position.set(1, 0.3, -1);
+      this.handScene.add(handRim);
       this.hand = new THREE.Group();
       this.hand.scale.setScalar(0.65);
       this.handScene.add(this.hand);
@@ -218,7 +222,7 @@
 
     /** Free GPU resources owned by one object (box geometry and materials are shared and kept). */
     release(o) {
-      if (o.geometry && o.geometry.type !== 'BoxGeometry') o.geometry.dispose();
+      if (o.geometry && o.geometry.type !== 'BoxGeometry' && !o.geometry.userData.shared) o.geometry.dispose();
       if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); }
     }
 
@@ -707,22 +711,20 @@
         live.add(p.id);
         let m = this.projectileMeshes.get(p.id);
         if (!m) {
-          m = new THREE.Group();
-          if (p.type === 'rocket') {
-            M.box(m, 0.18, 0.18, 0.5, 0x555f40, 0, 0, 0);
-            M.box(m, 0.14, 0.14, 0.25, 0xffa020, 0, 0, 0.34);
-          } else if (p.type === 'blunderbuss') M.box(m, 0.07, 0.07, 0.07, 0xffd080, 0, 0, 0);
-          else if (p.type === 'rail') M.box(m, 0.1, 0.1, 0.9, 0xe0b0ff, 0, 0, 0);
-          else {
-            M.box(m, 0.045, 0.045, 0.7, 0xcaa472, 0, 0, 0);
-            M.box(m, 0.1, 0.1, 0.1, p.type === 'bow' ? 0xeeeeee : 0x35c9c0, 0, 0, 0.32);
-          }
+          m = M.projectile(p.type);
           this.scene.add(m);
           this.projectileMeshes.set(p.id, m);
         }
         m.position.set(p.pos.x, p.pos.y, p.pos.z);
         m.lookAt(p.pos.x - p.vel.x, p.pos.y - p.vel.y, p.pos.z - p.vel.z);
-        if (p.type === 'rocket' && Math.random() < 0.6) this.burst(p.pos, 0x999999, 1, 0.6, 0.12);
+        if (p.type === 'rocket') {
+          // Smoke puffs left behind, plus a flicker of flame at the nozzle.
+          const back = new THREE.Vector3(p.vel.x, p.vel.y, p.vel.z).normalize().multiplyScalar(-0.5);
+          const at = { x: p.pos.x + back.x, y: p.pos.y + back.y, z: p.pos.z + back.z };
+          this.puff(at, 0xbdb8b0, 0.3, 1.1, 1.8, 0.45, false, { x: 0, y: 0.6, z: 0 });
+          this.puff(at, 0xff9a3a, 0.4, 0.12, 0.6, 0.9, true);
+          m.children[m.children.length - 2].scale.z = 0.8 + Math.random() * 0.5;
+        } else if (p.type === 'rail' && Math.random() < 0.5) this.puff(p.pos, 0xc77dff, 0.25, 0.25, 0.5, 0.6, true);
       }
       for (const [id, m] of this.projectileMeshes) {
         if (!live.has(id)) { this.scene.remove(m); this.projectileMeshes.delete(id); }
@@ -744,40 +746,133 @@
       }
     }
 
-    explosion(pos, radius) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8),
-        new THREE.MeshBasicMaterial({ color: 0xffb040, transparent: true, opacity: 0.8, depthWrite: false }));
+    /** Soft round sprite texture shared by smoke, fire and flashes. */
+    softTexture() {
+      if (this.soft) return this.soft;
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.35, 'rgba(255,255,255,0.75)');
+      g.addColorStop(0.7, 'rgba(255,255,255,0.22)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+      this.soft = new THREE.CanvasTexture(c);
+      return this.soft;
+    }
+
+    /** A soft billboard that grows and fades: smoke (false), light (true) or solid unlit fire ('fire'). */
+    puff(pos, color, size, life, grow, opacity, additive, vel) {
+      const fire = additive === 'fire';
+      if (fire) additive = false;
+      if (this.effects.length > 400) return;
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.softTexture(), color, transparent: true, opacity, depthWrite: false,
+        blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: !additive && !fire }));
       m.position.set(pos.x, pos.y, pos.z);
+      m.scale.setScalar(size);
+      m.material.rotation = Math.random() * 6.28;
       this.scene.add(m);
-      this.effects.push({ m, life: 0.4, max: 0.4, grow: radius * 0.8 });
-      this.burst(pos, 0xff7020, 30, radius * 1.4, 0.22);
-      this.burst(pos, 0x555555, 24, radius, 0.28);
+      this.effects.push({ m, life, max: life, grow, base: size, alpha: opacity, sprite: true,
+        v: vel ? new THREE.Vector3(vel.x, vel.y, vel.z) : null });
+    }
+
+    /** Hot sparks: small unlit cubes that fall and fade. */
+    sparks(pos, color, count, speed) {
+      if (this.particles.length > 500) return;
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(GC.models.geo(1, 1, 1), GC.models.light(color, 1));
+        m.scale.set(0.04, 0.04, 0.04 + Math.random() * 0.1);
+        m.position.set(pos.x, pos.y, pos.z);
+        this.scene.add(m);
+        const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.5 + Math.random()));
+        m.lookAt(pos.x + v.x, pos.y + v.y, pos.z + v.z);
+        this.particles.push({ m, life: 0.2 + Math.random() * 0.3, v, spark: true });
+      }
+    }
+
+    impact(pos, weapon) {
+      this.burst(pos, 0xb8b0a4, 3, 1.5, 0.07);
+      this.puff(pos, 0xcfc6b8, 0.3, 0.6, 1.0, 0.5, false, { x: 0, y: 0.4, z: 0 });
+      const hot = weapon === 'rail' ? 0xc77dff : weapon === 'crossbow' ? 0x35c9c0 : 0xffc060;
+      this.sparks(pos, hot, weapon === 'blunderbuss' ? 2 : 6, 4);
+      if (weapon === 'rail') this.puff(pos, hot, 0.3, 0.3, 1.6, 0.9, true);
+    }
+
+    /** Muzzle flash for a ranged shot: in the first-person hand for the viewer, at the barrel for everyone else. */
+    muzzle(actor, weapon, isViewer) {
+      const color = { blunderbuss: 0xffb050, rocket: 0xff8a30, rail: 0xd090ff, crossbow: 0x60e0d8 }[weapon];
+      if (!color) return;
+      if (isViewer) { this.flashT = 0.07; this.flashColor = color; return; }
+      const e = actor.eye(), d = GC.lookDir(actor.yaw, actor.pitch);
+      const at = { x: e.x + d.x * 0.9 - Math.cos(actor.yaw) * 0.3, y: e.y - 0.3 + d.y * 0.9, z: e.z + d.z * 0.9 + Math.sin(actor.yaw) * 0.3 };
+      this.puff(at, color, 0.5, 0.08, 0.6, 1, true);
+      if (weapon === 'blunderbuss' || weapon === 'rocket') this.puff(at, 0xdad6ce, 0.4, 0.8, 1.6, 0.45, false, { x: d.x, y: 0.5, z: d.z });
+    }
+
+    explosion(pos, radius) {
+      // Flash, rolling fireballs, a ground shock ring, dark smoke and debris.
+      this.puff(pos, 0xffe0a0, radius * 0.9, 0.15, radius * 2.2, 0.9, true);
+      for (let i = 0; i < 12; i++) {
+        const o = { x: pos.x + (Math.random() - 0.5) * radius * 0.6, y: pos.y + Math.random() * radius * 0.4, z: pos.z + (Math.random() - 0.5) * radius * 0.6 };
+        this.puff(o, [0xff7a1a, 0xffa030, 0xffd060, 0xe0501a][i % 4], radius * 0.4, 0.4 + Math.random() * 0.3, radius * 0.8, 1, 'fire',
+          { x: (o.x - pos.x) * 2, y: 1 + Math.random() * 2, z: (o.z - pos.z) * 2 });
+      }
+      for (let i = 0; i < 9; i++) {
+        const o = { x: pos.x + (Math.random() - 0.5) * radius * 0.8, y: pos.y + Math.random() * radius * 0.3, z: pos.z + (Math.random() - 0.5) * radius * 0.8 };
+        this.puff(o, i % 2 ? 0x3a3632 : 0x58524a, radius * 0.45, 1.4 + Math.random() * 0.8, radius * 1.3, 0.8, false,
+          { x: (o.x - pos.x) * 0.8, y: 1.2 + Math.random(), z: (o.z - pos.z) * 0.8 });
+      }
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 32), GC.models.light(0xff9a40, 1).clone());
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, pos.y + 0.1, pos.z);
+      this.scene.add(ring);
+      this.effects.push({ m: ring, life: 0.35, max: 0.35, grow: radius * 1.6, alpha: 0.6 });
+      this.sparks(pos, 0xffb040, 16, radius * 2.5);
+      this.burst(pos, 0x5a4a3a, 18, radius, 0.22);
     }
 
     trail(from, to) {
-      const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(from.x, from.y, from.z), new THREE.Vector3(to.x, to.y, to.z)]);
-      const m = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xd08cff, transparent: true }));
-      this.scene.add(m);
-      this.effects.push({ m, life: 0.3, max: 0.3, grow: 0 });
+      // Rail shot: a hot white core inside a violet beam that fades, with a spiral of sparks along it.
+      const a = new THREE.Vector3(from.x, from.y, from.z), b = new THREE.Vector3(to.x, to.y, to.z);
+      const len = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5);
+      for (const [r, color, alpha] of [[0.025, 0xffffff, 1], [0.09, 0xc77dff, 0.6], [0.22, 0x8a50ff, 0.25]]) {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8, 1, true), GC.models.light(color, 1).clone());
+        m.position.copy(mid);
+        m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+        this.scene.add(m);
+        this.effects.push({ m, life: 0.45, max: 0.45, grow: 0, alpha, thin: true });
+      }
+      const n = Math.min(40, Math.floor(len / 1.2));
+      for (let i = 0; i < n; i++) {
+        const p = a.clone().lerp(b, i / n);
+        this.puff(p, 0xc77dff, 0.18, 0.3 + i / n * 0.2, 0.5, 0.7, true);
+      }
     }
 
     updateEffects(dt) {
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
         p.life -= dt;
-        p.v.y -= 14 * dt;
+        p.v.y -= (p.spark ? 7 : 14) * dt;
         p.m.position.addScaledVector(p.v, dt);
+        if (p.spark) p.m.scale.multiplyScalar(0.97);
         if (p.life <= 0) { this.scene.remove(p.m); this.particles.splice(i, 1); }
       }
       for (let i = this.effects.length - 1; i >= 0; i--) {
         const e = this.effects[i];
         e.life -= dt;
         const k = Math.max(0, e.life / e.max);
-        e.m.material.opacity = k * 0.8;
-        if (e.grow) e.m.scale.setScalar(0.3 + (1 - k) * e.grow);
+        e.m.material.opacity = k * (e.alpha === undefined ? 0.8 : e.alpha);
+        if (e.v) { e.m.position.addScaledVector(e.v, dt); e.v.multiplyScalar(Math.max(0, 1 - dt * 2)); }
+        if (e.sprite) e.m.scale.setScalar(e.base + (1 - k * k) * e.grow);
+        else if (e.thin) e.m.scale.set(k, 1, k);
+        else if (e.grow) e.m.scale.setScalar(0.3 + (1 - k) * e.grow);
         if (e.life <= 0) {
           this.scene.remove(e.m);
-          e.m.geometry.dispose();
+          if (!e.sprite) e.m.geometry.dispose();
           e.m.material.dispose();
           this.effects.splice(i, 1);
         }
@@ -829,6 +924,19 @@
       this.hand.position.set(0.42 + Math.sin(this.bob) * 0.015, -0.34 + Math.abs(Math.cos(this.bob)) * 0.015 - (ranged ? 0 : s * 0.08),
         -0.55 + (ranged ? this.swing * 0.1 : -s * 0.18));
       this.hand.rotation.set(ranged ? this.swing * 0.2 : 0.5 - s * 1.2, ranged ? 0.04 : 0.25, 0);
+      if (!this.handFlash) {
+        this.handFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.softTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        this.handScene.add(this.handFlash);
+      }
+      this.flashT = Math.max(0, (this.flashT || 0) - dt);
+      this.handFlash.visible = this.flashT > 0;
+      if (this.flashT > 0) {
+        this.hand.updateMatrixWorld();
+        this.handFlash.position.copy(this.hand.localToWorld(new THREE.Vector3(0, 0.04, -0.85)));
+        this.handFlash.material.color.setHex(this.flashColor);
+        this.handFlash.material.rotation = Math.random() * 6.28;
+        this.handFlash.scale.setScalar(0.25 + Math.random() * 0.15);
+      }
 
       // Block under the crosshair.
       const eye = viewer.eye(), d = GC.lookDir(viewer.yaw, viewer.pitch);

@@ -201,6 +201,7 @@
         case 'swing':
         case 'shoot':
           if (e.actor === me) renderer.swing = 1;
+          if (e.type === 'shoot') renderer.muzzle(e.actor, e.weapon, e.actor === me);
           audio.play('use:' + e.weapon, from(e.actor, me, 1, e.actor.eye()));
           break;
         case 'empty':
@@ -236,7 +237,7 @@
           audio.play('smash', e.by === me.id ? { by: e.by } : { by: e.by, pos: e.pos });
           break;
         case 'impact':
-          renderer.burst(e.pos, 0xcccccc, 3, 1.5, 0.07);
+          renderer.impact(e.pos, e.weapon);
           audio.play('wall:' + e.weapon, { by: e.by, pos: e.pos });
           break;
         case 'trail': renderer.trail(e.from, e.to); break;

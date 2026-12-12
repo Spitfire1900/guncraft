@@ -350,63 +350,215 @@
     return m;
   }
 
+  // Shared materials and shapes for the detailed weapon and projectile models.
+  const cache = new Map();
+  const cached = (k, make) => { if (!cache.has(k)) cache.set(k, make()); return cache.get(k); };
+  /** Polished metal with a specular glint. */
+  const metal = (color, shine = 60) => cached(`m${color}:${shine}`, () => new THREE.MeshPhongMaterial({ color, specular: 0x9a9a9a, shininess: shine }));
+  /** Unlit, so it reads as glowing. */
+  const glow = (color) => cached(`g${color}`, () => new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+  /** Additive light for flames, halos and streaks. */
+  const light = (color, opacity = 1) => cached(`a${color}:${opacity}`, () => new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  const shared = (g) => { g.userData.shared = true; return g; };
+  /** Cylinder along z; rFront is at -z. */
+  const cyl = (rFront, rBack, len, seg = 10) => cached(`c${rFront},${rBack},${len},${seg}`, () => shared(new THREE.CylinderGeometry(rFront, rBack, len, seg).rotateX(-Math.PI / 2)));
+  /** Cone pointing down -z. */
+  const cone = (r, len, seg = 4) => cached(`k${r},${len},${seg}`, () => shared(new THREE.ConeGeometry(r, len, seg).rotateX(-Math.PI / 2)));
+  const ball = (r) => cached(`b${r}`, () => shared(new THREE.IcosahedronGeometry(r, 1)));
+  function part(parent, geometry, material, x, y, z, rx = 0, ry = 0, rz = 0) {
+    const m = new THREE.Mesh(geometry, material);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    parent.add(m);
+    return m;
+  }
+  const bx = (parent, w, h, d, material, x, y, z, rx, ry, rz) => part(parent, geo(w, h, d), material, x, y, z, rx, ry, rz);
+  /** A curved limb of n segments from (0, y0, z0), bending toward +z as it goes out along `axis`. */
+  function limb(parent, axis, sign, n, step, bend, size, thick, material, z0) {
+    for (let i = 0; i < n; i++) {
+      const t = i + 0.5, along = sign * (0.07 + t * step), z = z0 + bend * t * t, ang = Math.atan(2 * bend * t / step);
+      const w = size * (1 - i / (n * 1.6));
+      if (axis === 'y') bx(parent, thick, step * 1.12, w, material, 0, along, z, sign * ang, 0, 0);
+      else bx(parent, step * 1.12, thick, w, material, along, 0, z, 0, -sign * ang, 0);
+    }
+    const t = n, tip = sign * (0.07 + t * step);
+    return { tip, z: z0 + bend * t * t };
+  }
+
   /** Weapon pointing down -z with the grip at the origin. */
   function weapon(id) {
     const g = new THREE.Group();
-    const wood = 0x8b5a2b, dark = 0x4a3320, iron = 0xb8c0c8, steel = 0x6b7280;
     const c = GC.WEAPONS[id].color;
+    const wood = mat(0x8b5a2b), woodDark = mat(0x5e3a1c), woodLight = mat(0xb07a42), leather = mat(0x4a2c18), wrap = mat(0x2e1a0c);
+    const steel = metal(0xb4bec8, 70), steelDark = metal(0x5d6570, 40), edge = metal(0xf0f4f8, 120), gold = metal(0xd4a62a, 80), brass = metal(0xc0954a, 70);
     if (id === 'pickaxe') {
-      const haft = 0xb5692a, band = 0x7a8089, bright = 0xe4e8ee, mid = 0xaeb4bd;
-      box(g, 0.085, 0.085, 0.82, haft, 0, 0, -0.28);
-      box(g, 0.095, 0.095, 0.2, 0x5a3a1c, 0, 0, 0.1);              // grip wrap
-      for (const z of [0.04, 0.1, 0.16]) box(g, 0.1, 0.1, 0.02, 0x3a2410, 0, 0, z);
-      box(g, 0.13, 0.19, 0.14, band, 0, 0, -0.66);                  // socket
-      box(g, 0.15, 0.05, 0.05, bright, 0, 0.1, -0.7);
+      const haft = mat(0xb5692a), band = metal(0x7a8089, 50), bright = metal(0xdfe4ea, 90), mid = metal(0x9aa2ac, 60);
+      bx(g, 0.085, 0.085, 0.82, haft, 0, 0, -0.28);
+      bx(g, 0.087, 0.087, 0.6, mat(0x9a5522), 0, 0.0, -0.3, 0, 0, 0.785);   // grain, seen on the corners
+      bx(g, 0.095, 0.095, 0.2, leather, 0, 0, 0.1);                         // grip wrap
+      for (const z of [0.03, 0.09, 0.15]) bx(g, 0.1, 0.1, 0.02, wrap, 0, 0, z);
+      bx(g, 0.13, 0.19, 0.14, band, 0, 0, -0.66);                           // socket
+      bx(g, 0.15, 0.05, 0.05, bright, 0, 0.1, -0.7);
       for (const s of [1, -1]) {
-        box(g, 0.1, 0.17, 0.12, mid, 0, s * 0.17, -0.66);
-        box(g, 0.085, 0.14, 0.1, bright, 0, s * 0.3, -0.6);
-        box(g, 0.065, 0.11, 0.085, mid, 0, s * 0.41, -0.53);
-        box(g, 0.045, 0.08, 0.065, bright, 0, s * 0.5, -0.46);
+        bx(g, 0.1, 0.17, 0.12, mid, 0, s * 0.17, -0.66);
+        bx(g, 0.085, 0.14, 0.1, bright, 0, s * 0.3, -0.6);
+        bx(g, 0.065, 0.11, 0.085, mid, 0, s * 0.41, -0.53);
+        bx(g, 0.045, 0.08, 0.065, edge, 0, s * 0.5, -0.46);
+        bx(g, 0.03, 0.05, 0.04, edge, 0, s * 0.56, -0.41);
       }
-      for (const z of [-0.4, -0.5]) box(g, 0.1, 0.1, 0.03, band, 0, 0, z);   // haft bands
+      for (const s of [1, -1]) bx(g, 0.02, 0.03, 0.03, gold, s * 0.07, 0, -0.66); // rivets
+      for (const z of [-0.4, -0.5]) bx(g, 0.1, 0.1, 0.03, band, 0, 0, z);
     } else if (id === 'sword') {
-      box(g, 0.05, 0.05, 0.18, dark, 0, 0, 0.02);
-      box(g, 0.24, 0.06, 0.05, 0xd4a62a, 0, 0, -0.1);
-      box(g, 0.1, 0.03, 0.66, c, 0, 0, -0.45);
+      const blade = metal(c, 90), fuller = metal(0x8696a6, 60);
+      bx(g, 0.06, 0.06, 0.2, leather, 0, 0, 0.03);
+      for (const z of [-0.04, 0.02, 0.08]) bx(g, 0.068, 0.068, 0.016, wrap, 0, 0, z);
+      bx(g, 0.1, 0.1, 0.07, gold, 0, 0, 0.16);
+      part(g, ball(0.035), glow(0xff4d6a), 0, 0, 0.2);
+      bx(g, 0.3, 0.07, 0.06, gold, 0, 0, -0.1);
+      for (const s of [1, -1]) bx(g, 0.06, 0.1, 0.08, gold, s * 0.17, 0.01, -0.11, 0, 0, s * 0.3);
+      part(g, ball(0.03), glow(0x4fc3ff), 0, 0.03, -0.1);
+      bx(g, 0.1, 0.03, 0.56, blade, 0, 0, -0.41);
+      bx(g, 0.03, 0.034, 0.48, fuller, 0, 0, -0.38);
+      for (const s of [1, -1]) bx(g, 0.016, 0.02, 0.56, edge, s * 0.055, 0, -0.41);
+      bx(g, 0.075, 0.028, 0.06, blade, 0, 0, -0.72);
+      bx(g, 0.045, 0.026, 0.05, blade, 0, 0, -0.775);
+      bx(g, 0.018, 0.024, 0.045, edge, 0, 0, -0.82);
     } else if (id === 'hammer') {
-      box(g, 0.07, 0.07, 0.7, wood, 0, 0, -0.22);
-      box(g, 0.34, 0.22, 0.2, steel, 0, 0, -0.56);
-      box(g, 0.06, 0.25, 0.23, c, 0.18, 0, -0.56);
-      box(g, 0.06, 0.25, 0.23, c, -0.18, 0, -0.56);
+      const head = metal(0x7b8490, 50), face = metal(c, 90);
+      bx(g, 0.07, 0.07, 0.72, wood, 0, 0, -0.22);
+      bx(g, 0.08, 0.08, 0.2, leather, 0, 0, 0.05);
+      for (const z of [-0.02, 0.06]) bx(g, 0.085, 0.085, 0.018, wrap, 0, 0, z);
+      bx(g, 0.1, 0.1, 0.05, gold, 0, 0, 0.16);
+      for (const z of [-0.32, -0.4]) bx(g, 0.082, 0.082, 0.025, steelDark, 0, 0, z);
+      bx(g, 0.3, 0.2, 0.2, head, 0, 0, -0.56);
+      bx(g, 0.22, 0.23, 0.23, steelDark, 0, 0, -0.56);             // collar
+      for (const s of [1, -1]) {
+        bx(g, 0.05, 0.25, 0.25, face, s * 0.17, 0, -0.56);
+        bx(g, 0.03, 0.19, 0.19, edge, s * 0.2, 0, -0.56);
+        for (const [y, z] of [[0.08, -0.48], [-0.08, -0.48], [0.08, -0.64], [-0.08, -0.64]]) bx(g, 0.03, 0.03, 0.03, gold, s * 0.11, y + Math.sign(y) * 0.02, z);
+      }
+      part(g, cone(0.05, 0.14, 4), steel, 0, 0, -0.73);              // spike on top
     } else if (id === 'drill') {
-      box(g, 0.18, 0.18, 0.32, c, 0, 0.02, -0.08);
-      box(g, 0.07, 0.18, 0.09, dark, 0, -0.14, 0);
-      box(g, 0.13, 0.13, 0.14, steel, 0, 0.02, -0.3);
-      box(g, 0.09, 0.09, 0.14, iron, 0, 0.02, -0.43);
-      box(g, 0.045, 0.045, 0.14, iron, 0, 0.02, -0.56);
+      const body = metal(c, 40), rubber = mat(0x26282c);
+      bx(g, 0.18, 0.18, 0.34, body, 0, 0.03, -0.08);
+      bx(g, 0.185, 0.06, 0.2, rubber, 0, 0.1, -0.05);                // top grip strip
+      for (const z of [0.02, 0.05, 0.08]) bx(g, 0.19, 0.03, 0.012, rubber, 0, 0.0, z); // vents
+      bx(g, 0.08, 0.2, 0.1, rubber, 0, -0.13, 0.01);                 // handle
+      bx(g, 0.03, 0.05, 0.03, mat(0xd03a2a), 0, -0.07, -0.05);       // trigger
+      bx(g, 0.16, 0.08, 0.16, mat(0x30333a), 0, -0.26, 0.02);        // battery
+      bx(g, 0.03, 0.02, 0.02, glow(0x5cff6a), 0.06, -0.22, -0.06);
+      part(g, cyl(0.06, 0.08, 0.1, 10), steelDark, 0, 0.03, -0.3);  // chuck
+      part(g, cyl(0.045, 0.06, 0.06, 10), steel, 0, 0.03, -0.38);
+      for (let i = 0; i < 10; i++) bx(g, 0.06 - i * 0.003, 0.016, 0.03, edge, 0, 0.03, -0.42 - i * 0.022, 0, 0, i * 0.7); // twisted bit
+      part(g, cone(0.02, 0.05, 6), edge, 0, 0.03, -0.66);
     } else if (id === 'bow') {
-      box(g, 0.05, 0.4, 0.06, wood, 0, 0, -0.2);
-      box(g, 0.05, 0.22, 0.05, c, 0, 0.28, -0.12);
-      box(g, 0.05, 0.22, 0.05, c, 0, -0.28, -0.12);
-      box(g, 0.01, 0.76, 0.01, 0xeeeeee, 0, 0, -0.03);
+      const limbM = mat(0x7a4a24), accent = mat(c);
+      bx(g, 0.06, 0.26, 0.07, woodDark, 0, 0, -0.2);                 // riser
+      bx(g, 0.07, 0.14, 0.08, leather, 0, 0, -0.2);
+      for (const y of [-0.05, 0, 0.05]) bx(g, 0.075, 0.015, 0.085, accent, 0, y, -0.2);
+      let tip;
+      for (const s of [1, -1]) {
+        tip = limb(g, 'y', s, 6, 0.07, 0.0055, 0.06, 0.04, limbM, -0.2);
+        bx(g, 0.05, 0.05, 0.05, accent, 0, tip.tip, tip.z);
+      }
+      bx(g, 0.008, 2 * Math.abs(tip.tip), 0.008, mat(0xf2eee2), 0, 0, tip.z);
+      // A nocked arrow resting on the shelf.
+      bx(g, 0.02, 0.02, 0.62, woodLight, 0.04, 0.02, -0.36);
+      part(g, cone(0.035, 0.09, 4), steel, 0.04, 0.02, -0.71);
+      bx(g, 0.004, 0.06, 0.1, mat(0xeeeeee), 0.04, 0.02, -0.1);
+      bx(g, 0.06, 0.004, 0.1, mat(0xeeeeee), 0.04, 0.02, -0.1);
     } else if (id === 'crossbow') {
-      box(g, 0.08, 0.1, 0.56, wood, 0, 0, -0.18);
-      box(g, 0.56, 0.05, 0.06, c, 0, 0.04, -0.42);
-      box(g, 0.02, 0.02, 0.4, iron, 0, 0.07, -0.26);
+      const prod = metal(c, 70);
+      bx(g, 0.08, 0.1, 0.58, wood, 0, 0, -0.18);
+      bx(g, 0.1, 0.16, 0.2, wood, 0, -0.04, 0.17, 0.2, 0, 0);       // butt
+      bx(g, 0.104, 0.03, 0.2, woodDark, 0, 0.01, 0.17, 0.2, 0, 0);
+      bx(g, 0.05, 0.02, 0.5, steelDark, 0, 0.06, -0.2);              // rail
+      bx(g, 0.04, 0.12, 0.05, steelDark, 0, -0.1, -0.02, 0.4, 0, 0); // trigger guard
+      bx(g, 0.1, 0.1, 0.08, steelDark, 0, 0.02, -0.44);              // prod mount
+      let tip;
+      for (const s of [1, -1]) {
+        tip = limb(g, 'x', s, 5, 0.06, 0.009, 0.06, 0.04, prod, -0.44);
+        bx(g, 0.04, 0.05, 0.04, steelDark, tip.tip, 0, tip.z);
+        const len = Math.hypot(tip.tip, tip.z + 0.2);
+        bx(g, len, 0.008, 0.008, mat(0x2a2a2a), tip.tip / 2, 0.06, (tip.z - 0.2) / 2, 0, -Math.atan2(-(tip.z + 0.2), tip.tip) * s * s, 0);
+      }
+      for (const s of [1, -1]) bx(g, 0.016, 0.1, 0.016, steel, s * 0.05, 0.0, -0.53);   // stirrup
+      bx(g, 0.116, 0.016, 0.016, steel, 0, -0.05, -0.53);
+      bx(g, 0.022, 0.022, 0.36, woodLight, 0, 0.08, -0.36);          // loaded bolt
+      part(g, cone(0.03, 0.08, 4), glow(c), 0, 0.08, -0.58);
+      bx(g, 0.004, 0.05, 0.07, mat(c), 0, 0.1, -0.21);
     } else if (id === 'blunderbuss') {
-      box(g, 0.09, 0.13, 0.32, wood, 0, -0.02, 0.02);
-      box(g, 0.1, 0.1, 0.42, steel, 0, 0.03, -0.3);
-      box(g, 0.18, 0.18, 0.1, c, 0, 0.03, -0.54);
+      bx(g, 0.09, 0.13, 0.32, wood, 0, -0.02, 0.02);
+      bx(g, 0.1, 0.2, 0.18, wood, 0, -0.08, 0.2, 0.35, 0, 0);
+      bx(g, 0.104, 0.04, 0.18, woodDark, 0, -0.02, 0.2, 0.35, 0, 0);
+      bx(g, 0.07, 0.06, 0.3, woodDark, 0, -0.04, -0.28);             // forestock
+      part(g, cyl(0.055, 0.045, 0.46, 12), brass, 0, 0.04, -0.33);
+      part(g, cyl(0.1, 0.07, 0.12, 12), brass, 0, 0.04, -0.6);       // bell mouth
+      part(g, cyl(0.075, 0.075, 0.125, 12), glow(0x1a1208), 0, 0.04, -0.601);
+      for (const z of [-0.18, -0.36]) part(g, cyl(0.058, 0.058, 0.025, 12), metal(c, 60), 0, 0.04, z);
+      bx(g, 0.03, 0.08, 0.1, steelDark, 0.06, 0.04, -0.05);          // lock plate
+      bx(g, 0.02, 0.08, 0.03, steel, 0.075, 0.1, -0.02, -0.5, 0, 0); // hammer
+      bx(g, 0.03, 0.08, 0.02, steelDark, 0, -0.1, -0.02);            // trigger
     } else if (id === 'rocket') {
-      box(g, 0.2, 0.2, 0.82, 0x4d5d3a, 0, 0.04, -0.2);
-      box(g, 0.24, 0.24, 0.1, c, 0, 0.04, -0.62);
-      box(g, 0.06, 0.16, 0.08, dark, 0, -0.14, -0.05);
-      box(g, 0.05, 0.08, 0.12, iron, 0.08, 0.18, -0.2);
+      const tube = metal(0x56663f, 20), rim = metal(0x2f3528, 30);
+      part(g, cyl(0.11, 0.11, 0.92, 12), tube, 0, 0.04, -0.2);
+      part(g, cyl(0.135, 0.13, 0.07, 12), rim, 0, 0.04, -0.67);
+      part(g, cyl(0.115, 0.115, 0.075, 12), glow(0x14160f), 0, 0.04, -0.672);
+      part(g, cone(0.08, 0.14, 8), metal(c, 70), 0, 0.04, -0.69);    // warhead peeking out
+      part(g, cyl(0.125, 0.16, 0.09, 12), rim, 0, 0.04, 0.29);
+      for (const z of [-0.45, 0.1]) part(g, cyl(0.114, 0.114, 0.04, 12), mat(0xe0b020), 0, 0.04, z); // warning bands
+      bx(g, 0.06, 0.17, 0.08, mat(0x26282c), 0, -0.14, -0.04);       // grip
+      bx(g, 0.05, 0.13, 0.07, mat(0x26282c), 0, -0.12, -0.32);       // fore grip
+      bx(g, 0.05, 0.08, 0.16, rim, 0.09, 0.19, -0.18);               // sight
+      part(g, cyl(0.03, 0.03, 0.01, 10), glow(0xff3030), 0.09, 0.2, -0.265);
     } else {
-      box(g, 0.1, 0.16, 0.4, steel, 0, 0, 0);
-      box(g, 0.04, 0.04, 0.66, iron, -0.05, 0.06, -0.38);
-      box(g, 0.04, 0.04, 0.66, iron, 0.05, 0.06, -0.38);
-      for (const z of [-0.24, -0.42, -0.6]) box(g, 0.17, 0.09, 0.05, c, 0, 0.06, z);
+      // Thunder rail: twin rails with glowing coils and a core.
+      const body = metal(0x3a3f4a, 60), coil = glow(c), frame = metal(0x7a8090, 80);
+      bx(g, 0.12, 0.16, 0.42, body, 0, 0, 0);
+      bx(g, 0.06, 0.18, 0.09, mat(0x1e2026), 0, -0.14, 0.06, 0.2, 0, 0);
+      for (const s of [1, -1]) bx(g, 0.035, 0.05, 0.7, frame, s * 0.05, 0.06, -0.4);
+      for (const z of [-0.24, -0.42, -0.6]) {
+        bx(g, 0.19, 0.11, 0.05, body, 0, 0.06, z);
+        bx(g, 0.2, 0.06, 0.03, coil, 0, 0.06, z);
+      }
+      part(g, ball(0.035), glow(0xffe8ff), 0, 0.06, -0.33);
+      part(g, ball(0.07), light(c, 0.5), 0, 0.06, -0.33);
+      bx(g, 0.07, 0.04, 0.18, glow(c), 0, 0.09, 0.05);                // charge cell
+      bx(g, 0.13, 0.05, 0.2, body, 0, 0.11, 0.05);
+    }
+    return g;
+  }
+
+  /** In-flight projectile, nose down -z. */
+  function projectile(type) {
+    const g = new THREE.Group();
+    const c = GC.WEAPONS[type] ? GC.WEAPONS[type].color : 0xffffff;
+    if (type === 'rocket') {
+      part(g, cyl(0.085, 0.085, 0.42, 10), metal(0x56663f, 30), 0, 0, 0);
+      part(g, cone(0.085, 0.2, 10), metal(c, 80), 0, 0, -0.31);
+      part(g, cyl(0.087, 0.087, 0.04, 10), mat(0xe0b020), 0, 0, -0.15);
+      for (let i = 0; i < 4; i++) {
+        const f = i * Math.PI / 2 + Math.PI / 4;
+        bx(g, 0.012, 0.1, 0.13, metal(0x2f3528, 30), Math.cos(f) * 0.12, Math.sin(f) * 0.12, 0.16, 0, 0, f - Math.PI / 2);
+      }
+      part(g, cone(0.07, 0.45, 10), light(0xff9a2a, 0.9), 0, 0, 0.43, Math.PI, 0, 0);   // exhaust flame
+      part(g, cone(0.035, 0.28, 10), light(0xfff0b0, 1), 0, 0, 0.36, Math.PI, 0, 0);
+    } else if (type === 'blunderbuss') {
+      part(g, ball(0.035), glow(0xfff0c0), 0, 0, 0);
+      bx(g, 0.035, 0.035, 0.6, light(0xff9b3d, 0.6), 0, 0, 0.3);
+    } else if (type === 'rail') {
+      bx(g, 0.05, 0.05, 1.6, glow(0xfbeaff), 0, 0, 0);
+      bx(g, 0.12, 0.12, 1.8, light(c, 0.45), 0, 0, 0.1);
+      bx(g, 0.24, 0.24, 1.0, light(c, 0.15), 0, 0, 0.2);
+    } else {
+      const bolt = type === 'crossbow';
+      bx(g, bolt ? 0.04 : 0.03, bolt ? 0.04 : 0.03, bolt ? 0.55 : 0.7, mat(0xcaa472), 0, 0, 0);
+      part(g, cone(bolt ? 0.045 : 0.04, 0.12, 4), bolt ? glow(c) : metal(0xc4ccd4, 90), 0, 0, bolt ? -0.33 : -0.4);
+      const fl = mat(bolt ? c : 0xf2f2f2);
+      bx(g, 0.004, 0.08, 0.14, fl, 0, 0, bolt ? 0.22 : 0.29);
+      bx(g, 0.08, 0.004, 0.14, fl, 0, 0, bolt ? 0.22 : 0.29);
+      if (bolt) bx(g, 0.03, 0.03, 0.9, light(c, 0.35), 0, 0, 0.5);
     }
     return g;
   }
@@ -474,5 +626,5 @@
     return sprite;
   }
 
-  GC.models = { FACES, TILES, makeAtlas, box, mat, geo, weapon, humanoid, textSprite };
+  GC.models = { FACES, TILES, makeAtlas, box, mat, geo, weapon, projectile, light, humanoid, textSprite };
 })((globalThis.GC = globalThis.GC || {}));
