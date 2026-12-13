@@ -8,7 +8,8 @@
   const renderer = new GC.Renderer(canvas);
   const hud = new GC.HUD();
   const audio = new GC.Audio();
-  const footsteps = new GC.Footsteps();
+  const footsteps = new GC.Footsteps({ jumps: true });
+  GC.audio = audio; // reachable from the developer console
   const keys = new Set();
   const mouse = { left: false, right: false };
 
@@ -198,8 +199,10 @@
     const me = viewer();
     footsteps.update(game, STEP, (f) => {
       const opts = from(f.actor, me, 0.45);
-      opts.gain = (opts.gain === undefined ? 1 : opts.gain) * f.strength;
-      audio.play(`${f.kind}:${GC.soundMaterial(f.block)}`, opts);
+      // Sprinting, walking and sneaking each have their own footfall; landings scale with the drop.
+      const kind = f.kind !== 'step' ? f.kind : f.strength > 1 ? 'run' : f.strength < 0.5 ? 'sneak' : 'step';
+      if (f.kind === 'land') opts.gain = (opts.gain === undefined ? 1 : opts.gain) * f.strength;
+      audio.play(`${kind}:${GC.soundMaterial(f.block)}`, opts);
     });
   }
 
@@ -211,8 +214,11 @@
       switch (e.type) {
         case 'dig': {
           const at = { x: e.x + 0.5, y: e.y + 0.5, z: e.z + 0.5 };
-          audio.play('dig:' + e.actor.weapon, from(e.actor, me, 1, at));
-          audio.play('block:' + GC.soundMaterial(game.world.get(e.x, e.y, e.z)), from(e.actor, me, 1, at));
+          const material = GC.soundMaterial(game.world.get(e.x, e.y, e.z));
+          // A pickaxe rings off stone and wood but only thuds into earth.
+          const tool = e.actor.weapon === 'pickaxe' && !GC.hardMaterial(material) ? 'pickaxe:soft' : e.actor.weapon;
+          audio.play('dig:' + tool, from(e.actor, me, 1, at));
+          audio.play('block:' + material, from(e.actor, me, 1, at));
           break;
         }
         case 'break': {
@@ -221,6 +227,7 @@
           const at = { x: e.x + 0.5, y: e.y + 0.5, z: e.z + 0.5 };
           renderer.burst(at, color, 8, 2.5, 0.13);
           audio.play('break:' + GC.soundMaterial(e.block), from(e.actor, me, 1, at));
+          if (e.actor.weapon === 'drill') audio.ease('drill', e.actor.id); // the motor stops with the block
           break;
         }
         case 'place':
@@ -314,6 +321,7 @@
     }
     devConsole.tick(dt);
     const me = viewer();
+    audio.tick(game, me, state === 'playing');
     if (state === 'menu') {
       // Slow fly-over behind the menu.
       const t = now / 14000;
