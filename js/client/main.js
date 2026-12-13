@@ -227,6 +227,7 @@
           const at = { x: e.x + 0.5, y: e.y + 0.5, z: e.z + 0.5 };
           renderer.burst(at, color, 8, 2.5, 0.13);
           audio.play('break:' + GC.soundMaterial(e.block), from(e.actor, me, 1, at));
+          if (e.actor.weapon === 'drill') audio.ease('drill', e.actor.id); // the motor stops with the block
           break;
         }
         case 'place':

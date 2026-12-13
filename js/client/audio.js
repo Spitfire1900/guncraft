@@ -536,13 +536,23 @@
         s.noise({ at: 0.02, dur: 0.12, amp: 0.1, type: 'bp', f: 1800, q: 6, env: E.swell(0.04, 0.03) }); // the haft creaks
         s.post([['drive', 1.4]]);
       },
-      'use:bow'(s) { // the string's low thrum, the limbs snapping forward, the arrow hissing away
-        s.pluck({ f: rnd(96, 112), dur: 0.45, amp: 1.1, decay: 0.07, bright: 0.45 });
-        s.pluck({ f: rnd(192, 224), dur: 0.25, amp: 0.35, decay: 0.04, bright: 0.6 });
-        kick(s, 0, 160, 75, 0.01, 0.035, 0.9);
-        s.noise({ dur: 0.05, amp: 0.7, type: 'bp', f: 1300, q: 1.2, env: E.hit(0.0004, 0.008) });
-        s.noise({ at: 0.01, dur: 0.22, amp: 0.4, type: 'bp', f: 3200, f1: 1100, q: 1.8, env: E.swell(0.02, 0.05), mod: (t) => 0.8 + 0.2 * Math.sin(TAU * 70 * t) });
-        s.post([['peak', 180, 1.2, 4]]);
+      'use:bow'(s) { // the string slaps forward and stops: a hard "thwack", a short buzzing twang, the arrow fwipping away
+        // Release: the string snapping out of the fingers and slamming into its stop.
+        s.noise({ dur: 0.02, amp: 1.2, type: 'bp', f: 2600, q: 0.9, env: E.hit(0.0002, 0.003) });
+        click(s, 0.001, 0.25, 1700);
+        // The limbs whipping forward: a woody, chesty thunk.
+        s.bus((b) => {
+          kick(b, 0.002, 150, 62, 0.012, 0.045, 1.3);
+          b.noise({ at: 0.002, dur: 0.15, amp: 1, type: 'lp', f: 420, env: E.hit(0.001, 0.028) });
+          b.modes({ at: 0.002, amp: 0.5, list: woodModes() });
+        }, [['drive', 1.8]]);
+        // The string's twang: pitch settling as it stops, buzzing against the limbs, damped fast.
+        const f = rnd(135, 160);
+        s.tone({ at: 0.003, dur: 0.2, amp: 0.5, wave: 'tri', f: f * 1.5, f1: f, drop: 0.012, env: E.hit(0.001, 0.045), vib: [rnd(30, 36), 0.04] });
+        s.tone({ at: 0.003, dur: 0.12, amp: 0.25, wave: 'saw', f: f * 3, f1: f * 2, drop: 0.01, env: E.hit(0.001, 0.02) });
+        s.noise({ at: 0.004, dur: 0.12, amp: 0.3, type: 'bp', f: 900, q: 3, env: E.hit(0.001, 0.025), mod: (t) => (Math.sin(TAU * f * t) > 0.6 ? 1 : 0.2) });
+        // The arrow leaving: a fletched "fwip" that drops in pitch as it goes.
+        s.noise({ at: 0.012, dur: 0.22, amp: 0.55, type: 'bp', f: 3400, f1: 800, q: 1.6, env: E.bell(0.05, 0.025, 0.05), mod: (t) => 0.7 + 0.3 * Math.sin(TAU * 75 * t) });
       },
       'use:rifle'(s) { // supersonic crack over a heavy muzzle blast, a ringing action, then the bolt worked
         s.crack({ amp: 1.3, len: rnd(0.0003, 0.0005) });
@@ -587,11 +597,13 @@
       'use:rocket'(s) { // the motor lights with a thump and a blast out the back of the tube
         click(s, 0, 0.25, 1800);
         s.bus((b) => {
-          b.blast({ at: 0.012, amp: 1.8, T: 0.006, soft: 4000 });
-          kick(b, 0.012, 95, 36, 0.03, 0.12, 1.1);
+          b.blast({ at: 0.012, amp: 2.6, T: 0.009, soft: 3500 });
+          kick(b, 0.012, 85, 30, 0.04, 0.16, 1.7);
+          kick(b, 0.016, 45, 26, 0.08, 0.2, 0.8);
+          b.noise({ at: 0.012, dur: 0.8, amp: 1.2, type: 'lp', f: 200, env: E.hit(0.002, 0.14) }); // the shove of the back-blast
           b.noise({ at: 0.012, dur: 0.6, amp: 1.2, type: 'lp', f: 4500, f1: 500, glide: 0.25, env: E.hit(0.004, 0.09) });
           b.noise({ at: 0.012, dur: 0.5, amp: 0.6, type: 'bp', f: 220, q: 5, env: E.hit(0.002, 0.08) }); // the tube booms
-        }, [['drive', 2]]);
+        }, [['drive', 2.4]]);
         s.noise({ at: 0.03, dur: 0.75, amp: 0.4, type: 'bp', f: 1400, f1: 900, q: 1, env: E.swell(0.06, 0.12), mod: () => (chance(0.25) ? 1.5 : 0.8) });
       },
       'use:rail'(s) { // a thunderclap of discharge: shock crack, arcing, a deep roll, the rails ringing, then the coil recharging
@@ -604,7 +616,11 @@
           b.noise({ dur: 1, amp: 0.7, type: 'lp', f: 420, f1: 80, env: E.hit(0.004, 0.22), mod: (t) => 0.6 + 0.4 * Math.abs(Math.sin(TAU * 4.5 * t + Math.sin(TAU * 1.7 * t))) });
           b.tone({ dur: 0.4, amp: 0.45, wave: 'saw', f: 180, f1: 55, drop: 0.08, env: E.hit(0.002, 0.08), jitter: 0.06 });
         }, [['drive', 2.4]]);
-        s.tone({ dur: 0.5, amp: 0.12, wave: 'saw', f: 3200, f1: 140, glide: 0.35, env: E.hit(0.001, 0.12) });
+        // The old rail's signature: a bright falling zap, now riding on the thunder.
+        s.noise({ dur: 0.07, amp: 0.5, type: 'hp', f: 5000, f1: 2500, env: E.hit(0.001, 0.016) });
+        s.tone({ dur: 0.45, amp: 0.42, wave: 'saw', f: 3200, f1: 90, env: E.hit(0.002, 0.11) });
+        s.tone({ at: 0.01, dur: 0.5, amp: 0.24, wave: 'square', f: 1610, f1: 55, env: E.hit(0.002, 0.12) });
+        s.tone({ dur: 0.4, amp: 0.4, f: 70, f1: 35, env: E.hit(0.002, 0.1) });
         s.modes({ at: 0.003, amp: 0.05, list: [[rnd(1820, 1900), 0.4, 1], [rnd(2950, 3050), 0.3, 0.7], [rnd(4380, 4460), 0.22, 0.5], [rnd(6180, 6280), 0.15, 0.3]] });
         // Capacitor recharge: a thin rising whine.
         s.tone({ at: 0.3, dur: 0.95, amp: 0.035, f: 700, f1: 4600, env: E.gate(0.15, 0.6, 0.06), vib: [23, 0.01] });
@@ -812,7 +828,7 @@
     def('use:bow', 38, -9, 0.2, 0.5, WEAPON['use:bow']);
     def('use:rifle', 75, -8, 0.6, 0.95, WEAPON['use:rifle'], { pitch: 0.025 });
     def('use:blunderbuss', 90, -7, 0.65, 1.4, WEAPON['use:blunderbuss'], { pitch: 0.03 });
-    def('use:rocket', 95, -9, 0.6, 0.8, WEAPON['use:rocket']);
+    def('use:rocket', 95, -7, 0.65, 0.9, WEAPON['use:rocket']);
     def('use:rail', 105, -8, 0.6, 1.3, WEAPON['use:rail'], { pitch: 0.02 });
     for (const w of ['pickaxe', 'sword', 'hammer', 'drill', 'bow', 'rifle', 'blunderbuss', 'rail', 'rocket', 'cube', 'fall']) {
       def('hit:' + w, w === 'hammer' ? 45 : 34, w === 'hammer' ? -10 : -13, 0.15, w === 'fall' ? 0.4 : 0.45, WEAPON['hit:' + w]);
@@ -840,8 +856,9 @@
     def('cube', 0, -16, 0, 0.8, WEAPON.cube, { takes: 1, pitch: 0 });
     def('empty', 0, -17, 0, 0.15, WEAPON.empty, { takes: 2 });
     // The drill's motor runs as a held voice (see SUSTAIN); these names route to it.
-    def('use:drill', 48, 0, 0, 0, null, { sustain: 'drill', load: 0, hold: 0.2 });
-    def('dig:drill', 48, 0, 0, 0, null, { sustain: 'drill', load: 1, hold: 0.32 });
+    // Held just past the next event (swings every 0.14 s, digs every 0.25 s), so it stops with the action.
+    def('use:drill', 48, 0, 0, 0, null, { sustain: 'drill', load: 0, hold: 0.145 });
+    def('dig:drill', 48, 0, 0, 0, null, { sustain: 'drill', load: 1, hold: 0.26 });
 
     for (const m in SURFACE) {
       const sf = SURFACE[m];
@@ -876,12 +893,13 @@
         s.scatter(60, 0, 1.1, 1, (t) => s.noise({ at: t, dur: 0.012, amp: rnd(0.3, 0.8), type: 'bp', f: rnd(1200, 4000), q: 2, env: E.hit(0.0002, 0.002) }));
         s.post([['drive', 1.4]]);
       }],
-      'rocket:flight': [1.2, -12, (s) => { // the motor's ragged roar
+      'rocket:flight': [1.2, -10, (s) => { // the motor's ragged roar
         s.noise({ dur: 1.3, amp: 0.8, type: 'lp', f: 900, env: E.flat, mod: (t) => 0.8 + 0.2 * Math.sin(TAU * 5 * t) });
         s.noise({ dur: 1.3, amp: 0.45, type: 'bp', f: 1800, q: 1.2, env: E.flat });
         s.noise({ dur: 1.3, amp: 0.4, type: 'hp', f: 2500, env: E.flat, mod: () => (chance(0.08) ? 2.5 : 0.4) });
-        s.tone({ dur: 1.3, amp: 0.25, f: 55, env: E.flat, jitter: 0.05 });
-        s.post([['drive', 1.5]]);
+        s.tone({ dur: 1.3, amp: 0.5, f: 55, env: E.flat, jitter: 0.05 });
+        s.noise({ dur: 1.3, amp: 0.7, type: 'lp', f: 160, env: E.flat, mod: (t) => 0.75 + 0.25 * Math.sin(TAU * 3 * t) });
+        s.post([['drive', 1.8]]);
       }],
     };
 
@@ -915,8 +933,8 @@
 
   // Held voices: started by a sound and kept alive while it keeps being asked for.
   const SUSTAIN = {
-    drill: { range: 48, send: 0.15, layers: ['drill:motor', 'drill:grind'], start: 'drill:start', spinUp: 0.3, attack: 0.015, release: 0.13, spinDown: 0.25 },
-    rocket: { range: 95, send: 0.3, layers: ['rocket:flight'], spinUp: 1, attack: 0.03, release: 0.03, spinDown: 1 },
+    drill: { range: 48, send: 0.06, layers: ['drill:motor', 'drill:grind'], start: 'drill:start', spinUp: 0.55, attack: 0.008, release: 0.022, spinDown: 0.6, rise: 0.03 },
+    rocket: { range: 95, send: 0.3, layers: ['rocket:flight'], spinUp: 1, attack: 0.03, release: 0.03, spinDown: 1, rise: 0.05 },
   };
 
   const MATERIAL = { // block id -> sound family
@@ -1339,10 +1357,16 @@
       } else if (!!sp === v.placed) this.aim(v.route, sp, opts.gain === undefined ? 1 : opts.gain, k.send, true);
       v.until = now + (opts.hold || sound.hold || 0.2);
       v.layers.forEach((l, i) => {
-        l.src.playbackRate.setTargetAtTime(rate, now, kind === 'drill' ? 0.07 : 0.05);
+        l.src.playbackRate.setTargetAtTime(rate, now, k.rise);
         l.g.gain.setTargetAtTime(i === 0 ? 1 : load, now, i === 0 ? k.attack : 0.05);
       });
       return true;
+    }
+
+    /** Let a held voice go early (the drill's block just broke): it stops within `after` seconds unless asked for again. */
+    ease(kind, by, after = 0.05) {
+      const v = this.held.get(kind + '|' + by);
+      if (v && this.ctx) v.until = Math.min(v.until, this.ctx.currentTime + after);
     }
 
     /** Let go of held voices nobody is asking for any more. */
@@ -1351,9 +1375,9 @@
         if (now < v.until) continue;
         const k = SUSTAIN[v.kind];
         for (const l of v.layers) {
-          l.src.playbackRate.setTargetAtTime(l.src.playbackRate.value * k.spinDown, now, 0.18);
+          l.src.playbackRate.setTargetAtTime(l.src.playbackRate.value * k.spinDown, now, k.release * 1.5);
           l.g.gain.setTargetAtTime(0, now, k.release);
-          l.src.stop(now + k.release * 6);
+          l.src.stop(now + k.release * 7);
         }
         v.layers[0].src.onended = () => { v.route.input.disconnect(); v.route.dry.disconnect(); if (v.route.pan) v.route.pan.disconnect(); };
         this.held.delete(key);
